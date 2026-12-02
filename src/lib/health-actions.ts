@@ -15,7 +15,7 @@ export const SIGNAL_TITLES: Record<HealthSignalId, string> = {
   "capi-outbox": "Antrean Meta CAPI",
   "meta-capi": "Pengiriman Meta CAPI terakhir",
   "meta-purchase-coverage": "Order COD tanpa Purchase Meta (2-48 jam)",
-  "meta-dataset": "Pixel Meta: event dari sumber lain",
+  "meta-dataset": "Pixel Meta: perbandingan event",
   mengantar: "Kontak Mengantar terakhir",
   "receiver-score": "Skor penerima (RTS) Mengantar",
   autolaris: "AutoLaris Create Order & verifikasi",
@@ -50,9 +50,9 @@ export const REASONS: Record<string, string> = {
   "dataset-unreadable":
     "Meta tidak menjawab Dataset Quality API (token tanpa izin baca kualitas dataset, atau Meta sedang gangguan). Pengiriman event tidak terpengaruh.",
   "foreign-sender":
-    "Meta menerima jauh lebih banyak event server di Pixel ini daripada yang dikirim toko. Ada sumber lain (situs lain, form order, atau integrasi partner) yang memakai Pixel yang sama, sehingga iklan belajar dari event yang bukan order toko ini. Cek Events Manager → Data sources → Pixel → Overview dan Settings, lalu cabut atau pindahkan sumber itu.",
+    "Jumlah event server Meta jauh lebih besar daripada kiriman toko dalam tujuh hari. Periksa periode, Pixel bersama, duplikasi dan integrasi di Events Manager. Selisih belum membuktikan pengirim asing atau ROAS membengkak; jangan mencabut koneksi sebelum sumbernya dikonfirmasi.",
   "no-server-events": "Meta belum mencatat event server untuk Pixel ini.",
-  "dataset-matches": "Jumlah event server di Meta sesuai dengan yang dikirim toko ini.",
+  "dataset-matches": "Tidak ada kelebihan event di atas ambang pemeriksaan; kelengkapan pengiriman dan atribusi belum dibuktikan oleh perbandingan ini.",
   // mengantar
   "no-orders": "Belum ada order sama sekali.",
   "never-dispatched": "Belum ada order yang dikirim ke Mengantar.",
