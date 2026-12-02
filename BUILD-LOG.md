@@ -9044,3 +9044,14 @@ outside the CMS, so a delivered-COD signal is impossible there today), and 0 of 
 were paid (all expired or failed; buyers from COD-disabled provinces). Research notes with sources (Andromeda,
 GEM, GenRecs; link-click attribution in Ads Manager from 2026-11-05; on-device measurement from 2026-11-12):
 `~/Documents/work/research/beranda-tani-meta-ads-2026-12-02.md`, outside the repo.
+
+### Entry 276: Leads kept 30 days; Meta comparison and stale payment state corrected; 1.12.1 (2026-12-02, Paduka: "data/order tertinggal buat 30 hari penyimpanan. pembayaran kadaluarsa abaikan")
+
+- `ABANDONED_RETENTION_DAYS` 14 → 30 (ADR-035 amended). The purge, its boundary and the never-by-hand rule are
+  unchanged; `e2e-full-funnel.test.ts` now also keeps a 20-day lead, and setting the constant back to 14 fails it.
+  "Pesanan tertinggal" says how long a lead is kept, from the same constant. Leads already purged do not return.
+- From #201: the Meta dataset comparison counts the store over the same seven days Meta documents for
+  `event_delay.total_events` (1.12.0 counted 14) and words a gap as a mismatch to check in Events Manager, not a
+  foreign sender or inflated ROAS; an incomplete 200 body is `dataset-unreadable`. `/payment` hides the QR, account
+  number and provider link for an expired, failed or paid instruction (reproduced in a browser before the fix).
+- Expired gateway payments on beranda-tani are left as they are (owner).

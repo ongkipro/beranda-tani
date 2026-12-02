@@ -30,10 +30,30 @@ interface ChangelogRelease {
 // changelog.test.ts fails when version.ts moves without a matching entry here.
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
-    version: "1.12.0",
+    version: "1.12.1",
     date: "2 Desember 2026",
     releaseTag: "2026.11-signal",
     isLatest: true,
+    highlight: "Pesanan tertinggal disimpan 30 hari.",
+    changes: [
+      {
+        title: "Pesanan tertinggal disimpan 30 hari",
+        description: "Lead kini disimpan 30 hari sejak tercatat (sebelumnya 14), lalu dihapus otomatis. Laporan 30 hari menghitung lead secara lengkap, dan CS punya waktu lebih panjang untuk follow up. Lead tetap tidak bisa dihapus manual.",
+      },
+      {
+        title: "Kualitas sinyal Meta lebih hati-hati",
+        description: "Perbandingan event Meta dan kiriman toko memakai periode tujuh hari di kedua sisi. Selisih besar ditandai untuk diperiksa di Events Manager, bukan langsung disebut pengirim asing.",
+      },
+      {
+        title: "Instruksi bayar kedaluwarsa disembunyikan",
+        description: "QR, nomor VA, dan tautan bayar tidak lagi tampil untuk instruksi yang kedaluwarsa, gagal, atau sudah lunas, sehingga pembeli tidak membayar kode yang mati.",
+      },
+    ],
+  },
+  {
+    version: "1.12.0",
+    date: "2 Desember 2026",
+    releaseTag: "2026.11-signal",
     highlight: "Lihat apa yang benar-benar diterima Meta di Pixel toko.",
     changes: [
       {
