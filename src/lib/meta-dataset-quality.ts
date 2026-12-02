@@ -6,10 +6,12 @@ import { META_CAPI_TIMEOUT_MS, META_GRAPH_API_VERSION } from "./meta-capi.ts";
  * The outbox proves delivery from *this* store. It cannot see a second sender
  * on the same pixel — another site, a hosted order form, a partner integration
  * — whose events Meta optimises on all the same. On petanisejahtera.com
- * (2026-12-02) Meta held 5,743 server Purchases in a week against 246 sent by
- * the store, the foreign ones carrying no customer keys, and Purchase Event
- * Match Quality had fallen from 7.0 to 6.1. Nothing in the admin showed it for
- * three weeks, because nothing compared the two counts.
+ * (2026-12-02) Meta held 5,743 server Purchases in its seven-day quality
+ * window against 246 sent by the store in the same window, while Purchase
+ * Event Match Quality had fallen from 7.0 to 6.1. This proves a material
+ * dataset mismatch; it does not, by itself, identify the other sender or prove
+ * that Ads Manager ROAS is inflated. Nothing in the admin showed it for three
+ * weeks, because nothing compared the two counts.
  *
  * Read with the store's own CAPI token through Meta's Dataset Quality API
  * (`read_ads_dataset_quality`, which an Events Manager–generated token
@@ -27,17 +29,16 @@ export const STORE_SERVER_EVENTS = [
 ] as const;
 
 /**
- * lazy: Meta documents `event_delay.total_events` as "the last 7 days", but on
- * the one store measured it matched this store's own sends over 14 days for the
- * three events no one else sent (ViewContent 20,956 vs 20,828; AddToCart 900 vs
- * 932; InitiateCheckout 600 vs 606). The store side is therefore counted over
- * 14 days — the larger window — so the comparison can only under-report a
- * foreign sender, never invent one. Upgrade path: tighten to Meta's real window
- * once it is measured on a second dataset.
+ * Meta documents `event_delay.total_events` as the last seven days, so the
+ * store side uses the same window. This avoids comparing unlike periods. A
+ * large mismatch is a diagnostic, not proof of the sender's identity: Meta's
+ * quality aggregate may include another integration, stale/duplicate delivery,
+ * or a provider-side counting difference. The owner must confirm the source in
+ * Events Manager.
  */
-export const STORE_SENT_WINDOW_DAYS = 14;
+export const STORE_SENT_WINDOW_DAYS = 7;
 
-/** Meta's count must exceed this store's by half again, plus a floor, before it is called foreign. */
+/** Meta's count must exceed this store's by half again, plus a floor, before it is a material mismatch. */
 export const FOREIGN_RATIO = 1.5;
 export const FOREIGN_FLOOR = 50;
 
@@ -65,6 +66,7 @@ export type MetaEventComparison = MetaEventQuality & {
   sentByStore: number;
   /** Server events at Meta beyond what this store sent; never negative. */
   excess: number;
+  /** A material count mismatch; not proof of the source's identity. */
   foreign: boolean;
 };
 
@@ -146,6 +148,9 @@ export async function fetchMetaDatasetQuality(
     if (!response.ok) {
       return { ok: false, reason: scrub(body?.error?.message ?? `Meta HTTP ${response.status}`) };
     }
+    if (body?.error || !Array.isArray((body as { web?: unknown } | null)?.web)) {
+      return { ok: false, reason: "Respons Dataset Quality Meta tidak lengkap." };
+    }
     return { ok: true, events: parseDatasetQuality(body) };
   } catch (error) {
     return { ok: false, reason: scrub(error instanceof Error ? error.message : "Meta tidak dapat dihubungi.") };
@@ -153,8 +158,9 @@ export async function fetchMetaDatasetQuality(
 }
 
 /**
- * Server events this store delivered per name over `STORE_SENT_WINDOW_DAYS`.
- * Null when the outbox cannot be read: unknown, never zero.
+ * Server events this store delivered per name over the same seven-day window
+ * Meta uses for `event_delay.total_events`. Null when the outbox cannot be
+ * read: unknown, never zero.
  *
  * lazy: `created_at` is not indexed, so this scans the outbox, which the
  * 30-day retention bounds (81k rows on the busiest store). Upgrade path: an

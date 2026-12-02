@@ -1068,21 +1068,13 @@ API for the same pixel, 7 days:
 | InitiateCheckout | 600 | 606 (14 d) | 7.8 | 100% / 100% |
 | AddToCart | 900 | 932 (14 d) | 7.4 | 73% / 99% |
 
-Purchase and PageView came overwhelmingly from elsewhere, with an `event_id`
-but almost no customer keys, which is what pulled Purchase EMQ down. Every
-fleet storefront uses its own pixel, so the sender is outside this product. The
-store's token carries only `read_ads_dataset_quality`, so the per-source
-breakdown (`/<pixel>/stats`) answers "Missing Permission"; the source is named
-in Events Manager → Data sources → the pixel → Overview, per event.
+The aggregate counts do not identify a sender. The token used for the audit could read dataset quality but not the per-source breakdown. Compare event sources and integrations in Events Manager before changing any connection.
 
-**Window.** Meta documents `event_delay.total_events` as the last 7 days, but
-for the three events no one else sent it matched the store's 14-day count
-(above). The comparison therefore counts the store over 14 days, so it can
-under-report a foreign sender and never invent one (`STORE_SENT_WINDOW_DAYS`).
+**Window.** The audit above included historical 14-day counts. The revised install compares seven days of store events with Meta's documented seven-day metric. Differences in reporting time and aggregation remain possible.
 
 **What ships.** `src/lib/meta-dataset-quality.ts` reads the Dataset Quality API
 with the stored token and compares each of the store's five server events with
-the outbox. An event is foreign when Meta's count exceeds the store's by
+the outbox. A count discrepancy is flagged when Meta's count exceeds the store's by
 `FOREIGN_RATIO` 1.5× plus `FOREIGN_FLOOR` 50. It surfaces in two places:
 
 - `/admin/ads/meta` → **Kualitas sinyal**: per event, Meta's count, the
@@ -1095,8 +1087,4 @@ the outbox. An event is foreign when Meta's count exceeds the store's by
 The token is sent to Meta only; it never appears in a response, a report or an
 error message (`meta-dataset-quality.test.ts` asserts all three).
 
-**Not resolved by code.** Removing the other sender is the owner's step in
-Events Manager. Until it is removed, Ads Manager's Purchase count and ROAS on
-that pixel are inflated and campaigns optimising to Purchase learn from events
-that are not this store's orders; judge them on backend orders per
-`utm_campaign` instead.
+**Not resolved by code.** The `foreign-sender` reason is retained for webhook compatibility. It identifies an excess count, not a sender. Dataset event counts are not attributed conversions and cannot establish the effect on ROAS.
