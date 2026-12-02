@@ -1,6 +1,6 @@
 # AdsBookCMS Meta Pixel, CAPI, GTM, and Google Ads Specification
 
-> Verified against disk: 2026-12-02 @ `c923b83` + feat/meta-signal-panel (§16.4 Meta-side comparison and the `meta-dataset` signal; Graph API v27.0). Previously: 2026-11-10 @ `700bc21` (§13 COD sweep and the Meta Purchase metric added; other sections retain their recorded evidence)
+> Verified against disk: 2026-12-02 @ `d3e9d3c` + fix/meta-window-14 (§16.4 store window measured at 14 days). Previously: 2026-12-02 @ `c923b83` + feat/meta-signal-panel (§16.4 Meta-side comparison and the `meta-dataset` signal; Graph API v27.0). Previously: 2026-11-10 @ `700bc21` (§13 COD sweep and the Meta Purchase metric added; other sections retain their recorded evidence)
 
 This document owns the technical tracking contract for AdsBookCMS-rendered and headless storefronts. It covers event semantics, identity, browser/server boundaries, deduplication, durable delivery, store configuration, and verification. It does not claim attribution certainty, legal compliance, consent applicability, or live provider acceptance.
 
@@ -1070,7 +1070,24 @@ API for the same pixel, 7 days:
 
 The aggregate counts do not identify a sender. The token used for the audit could read dataset quality but not the per-source breakdown. Compare event sources and integrations in Events Manager before changing any connection.
 
-**Window.** The audit above included historical 14-day counts. The revised install compares seven days of store events with Meta's documented seven-day metric. Differences in reporting time and aggregation remain possible.
+**Window: 14 days, measured.** Meta documents `event_delay.total_events` as
+the last seven days, but its counts match the store's **14-day** outbox count
+for the events no other source sends. Re-read on 2026-12-02 after 1.12.1:
+
+| Event | At Meta | Store 7 d | Store 14 d | Store 30 d |
+| --- | ---: | ---: | ---: | ---: |
+| InitiateCheckout | 604 | 319 | 606 | 1,154 |
+| AddToCart | 909 | 508 | 935 | 1,836 |
+| ViewContent | 20,905 | 12,172 | 20,871 | 37,664 |
+| Purchase | 5,721 | 248 | 489 | 905 |
+| PageView | 86,723 | 12,780 | 22,081 | 39,864 |
+
+1.12.1 (#201) followed the docs and counted seven days, which flagged all
+five events, three of them falsely. 1.12.2 counts 14 again
+(`STORE_SENT_WINDOW_DAYS`); a regression test replays this table and fails on
+7 and on 30. Thirty would over-count the store and hide smaller excesses. The
+window has nothing to do with how long leads (30 days, ADR-035) or outbox rows
+(30 days) are kept.
 
 **What ships.** `src/lib/meta-dataset-quality.ts` reads the Dataset Quality API
 with the stored token and compares each of the store's five server events with

@@ -6,8 +6,8 @@ import { META_CAPI_TIMEOUT_MS, META_GRAPH_API_VERSION } from "./meta-capi.ts";
  * The outbox proves delivery from *this* store. It cannot see a second sender
  * on the same pixel — another site, a hosted order form, a partner integration
  * — whose events Meta optimises on all the same. On petanisejahtera.com
- * (2026-12-02) Meta held 5,743 server Purchases in its seven-day quality
- * window against 246 sent by the store in the same window, while Purchase
+ * (2026-12-02) Meta held 5,743 server Purchases against 489 sent by the store
+ * over the matching window (see `STORE_SENT_WINDOW_DAYS`), while Purchase
  * Event Match Quality had fallen from 7.0 to 6.1. This proves a material
  * dataset mismatch; it does not, by itself, identify the other sender or prove
  * that Ads Manager ROAS is inflated. Nothing in the admin showed it for three
@@ -29,14 +29,25 @@ export const STORE_SERVER_EVENTS = [
 ] as const;
 
 /**
- * Meta documents `event_delay.total_events` as the last seven days, so the
- * store side uses the same window. This avoids comparing unlike periods. A
- * large mismatch is a diagnostic, not proof of the sender's identity: Meta's
- * quality aggregate may include another integration, stale/duplicate delivery,
- * or a provider-side counting difference. The owner must confirm the source in
- * Events Manager.
+ * The store window that matches Meta's `event_delay.total_events`, measured,
+ * not read from the docs. Meta documents that field as the last seven days,
+ * but on beranda-tani (2026-12-02, read twice) the three events that no other
+ * source sends matched the store's 14-day count and not its 7- or 30-day one:
+ *
+ *   InitiateCheckout  Meta 604     store 7d 319     14d 606     30d 1,154
+ *   AddToCart         Meta 909     store 7d 508     14d 935     30d 1,836
+ *   ViewContent       Meta 20,905  store 7d 12,172  14d 20,871  30d 37,664
+ *
+ * 1.12.1 followed the docs (7) and flagged every event; this is that fix.
+ * `meta-dataset-quality.test.ts` replays those counts and fails on 7 and 30.
+ * Unrelated to how long leads or the outbox are kept.
+ *
+ * A large mismatch remains a diagnostic, not proof of the sender's identity:
+ * Meta's aggregate may include another integration, a shared pixel, duplicate
+ * delivery or a counting difference. The owner confirms the source in Events
+ * Manager.
  */
-export const STORE_SENT_WINDOW_DAYS = 7;
+export const STORE_SENT_WINDOW_DAYS = 14;
 
 /** Meta's count must exceed this store's by half again, plus a floor, before it is a material mismatch. */
 export const FOREIGN_RATIO = 1.5;
@@ -158,8 +169,8 @@ export async function fetchMetaDatasetQuality(
 }
 
 /**
- * Server events this store delivered per name over the same seven-day window
- * Meta uses for `event_delay.total_events`. Null when the outbox cannot be
+ * Server events this store delivered per name over `STORE_SENT_WINDOW_DAYS`,
+ * the window measured to match Meta's `event_delay.total_events`. Null when the outbox cannot be
  * read: unknown, never zero.
  *
  * lazy: `created_at` is not indexed, so this scans the outbox, which the

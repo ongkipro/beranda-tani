@@ -192,13 +192,43 @@ test("a successful HTTP response without a quality dataset is unavailable, not a
   assert.equal(empty.ok, true);
 });
 
-test("store counts use the documented seven-day window and distinguish SQLite's text-date trap", async () => {
-  assert.equal(STORE_SENT_WINDOW_DAYS, 7);
+test("store counts stop at the window edge and distinguish SQLite's text-date trap", async () => {
   const database = outboxDatabase([
-    ["Purchase", "sent", daysAgo(6)],
-    ["Purchase", "sent", daysAgo(8)],
-    ["Purchase", "sent", "2026-11-25T01:00:00.000Z"],
-    ["Purchase", "sent", "2026-11-25T13:00:00.000Z"],
+    ["Purchase", "sent", daysAgo(STORE_SENT_WINDOW_DAYS - 1)],
+    ["Purchase", "sent", daysAgo(STORE_SENT_WINDOW_DAYS + 1)],
+    // The edge day itself: 11 hours before the cutoff is out, 1 hour after is in.
+    // A text comparison on the date alone would keep or drop both.
+    ["Purchase", "sent", new Date(NOW - STORE_SENT_WINDOW_DAYS * 86_400_000 - 11 * 3_600_000).toISOString()],
+    ["Purchase", "sent", new Date(NOW - STORE_SENT_WINDOW_DAYS * 86_400_000 + 3_600_000).toISOString()],
   ]);
   assert.deepEqual(await readStoreSentCounts(database, NOW), { Purchase: 2 });
+});
+
+/**
+ * beranda-tani, 2026-12-02: Meta's count beside the store's outbox counted
+ * over 7, 14 and 30 days. InitiateCheckout, AddToCart and ViewContent have no
+ * other sender, so the right window is the one that calls them matching while
+ * still flagging Purchase and PageView. 1.12.1 used 7 and flagged all five.
+ */
+test("the store window is the one that matches Meta on events nobody else sends", () => {
+  const meta = { Purchase: 5_721, InitiateCheckout: 604, AddToCart: 909, ViewContent: 20_905, PageView: 86_723 };
+  const store: Record<number, Record<string, number>> = {
+    7: { Purchase: 248, InitiateCheckout: 319, AddToCart: 508, ViewContent: 12_172, PageView: 12_780 },
+    14: { Purchase: 489, InitiateCheckout: 606, AddToCart: 935, ViewContent: 20_871, PageView: 22_081 },
+    30: { Purchase: 905, InitiateCheckout: 1_154, AddToCart: 1_836, ViewContent: 37_664, PageView: 39_864 },
+  };
+  const events = parseDatasetQuality({
+    web: Object.entries(meta).map(([event_name, total_events]) => ({ event_name, event_delay: { total_events } })),
+  });
+  const flagged = (days: number) =>
+    compareWithStore(events, store[days]).filter((entry) => entry.foreign).map((entry) => entry.eventName);
+
+  assert.deepEqual(flagged(STORE_SENT_WINDOW_DAYS), ["Purchase", "PageView"]);
+  assert.notDeepEqual(flagged(7), ["Purchase", "PageView"], "seven days flags events nobody else sends");
+  // Thirty days over-counts the store: real excesses shrink and smaller ones vanish.
+  const thirty = compareWithStore(events, store[30]);
+  const fourteen = compareWithStore(events, store[STORE_SENT_WINDOW_DAYS]);
+  const excess = (rows: typeof thirty, name: string) => rows.find((row) => row.eventName === name)!.excess;
+  assert.ok(excess(thirty, "PageView") < excess(fourteen, "PageView"));
+  assert.equal(excess(thirty, "AddToCart"), 0);
 });
