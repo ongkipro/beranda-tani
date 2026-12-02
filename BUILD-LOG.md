@@ -9055,3 +9055,17 @@ GEM, GenRecs; link-click attribution in Ads Manager from 2026-11-05; on-device m
   foreign sender or inflated ROAS; an incomplete 200 body is `dataset-unreadable`. `/payment` hides the QR, account
   number and provider link for an expired, failed or paid instruction (reproduced in a browser before the fix).
 - Expired gateway payments on beranda-tani are left as they are (owner).
+
+### Entry 277: The Meta comparison window is measured, not read; 1.12.2 (2026-12-02, Paduka: "tracking meta dan capi aman ya?")
+
+- Delivery is sound on beranda-tani after 1.12.1: every event of the last 24 h `sent` with no retry; 64/64 COD
+  orders of the last 48 h have their Purchase; phone, external_id, fbp, fbc and IP on every Purchase; Meta reports
+  `event_id` on 100% of browser and server events with 100% coverage for all five events.
+- The panel was wrong. #201 counted the store over the seven days Meta documents; the live re-read showed Meta's
+  `event_delay.total_events` matches the store's 14-day count (InitiateCheckout 604/606, AddToCart 909/935,
+  ViewContent 20,905/20,871) and not 7 (319, 508, 12,172) or 30 (1,154, 1,836, 37,664). With 7 every event was
+  flagged. `STORE_SENT_WINDOW_DAYS` is 14 again; a test replays the table and fails on 7 and on 30 (both mutations
+  checked). #201's cautious wording and the incomplete-body check stay.
+- `dev:local` passes `--infer-origin-from-routes=false`: an install with custom-domain `routes` had every local
+  request rewritten to its https domain and 301'd away by the host redirect. Checked on the product template
+  (no routes): `/` 302 to `/install` on localhost and `dev:seed` completed.

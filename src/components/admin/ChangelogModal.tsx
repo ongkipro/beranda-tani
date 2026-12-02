@@ -30,10 +30,22 @@ interface ChangelogRelease {
 // changelog.test.ts fails when version.ts moves without a matching entry here.
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
-    version: "1.12.1",
+    version: "1.12.2",
     date: "2 Desember 2026",
     releaseTag: "2026.11-signal",
     isLatest: true,
+    highlight: "Kualitas sinyal Meta tidak lagi memberi alarm palsu.",
+    changes: [
+      {
+        title: "Periode perbandingan Meta kembali 14 hari",
+        description: "Kiriman toko kembali dihitung 14 hari, periode yang terbukti cocok dengan angka Meta. Versi sebelumnya menghitung tujuh hari sehingga semua event tampak bermasalah; sekarang hanya event yang benar-benar berselisih yang ditandai.",
+      },
+    ],
+  },
+  {
+    version: "1.12.1",
+    date: "2 Desember 2026",
+    releaseTag: "2026.11-signal",
     highlight: "Pesanan tertinggal disimpan 30 hari.",
     changes: [
       {
