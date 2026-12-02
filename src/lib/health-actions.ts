@@ -50,7 +50,7 @@ export const REASONS: Record<string, string> = {
   "dataset-unreadable":
     "Meta tidak menjawab Dataset Quality API (token tanpa izin baca kualitas dataset, atau Meta sedang gangguan). Pengiriman event tidak terpengaruh.",
   "foreign-sender":
-    "Jumlah event server Meta jauh lebih besar daripada kiriman toko dalam tujuh hari. Periksa periode, Pixel bersama, duplikasi dan integrasi di Events Manager. Selisih belum membuktikan pengirim asing atau ROAS membengkak; jangan mencabut koneksi sebelum sumbernya dikonfirmasi.",
+    "Jumlah event server Meta jauh lebih besar daripada kiriman toko pada periode yang sama. Periksa periode, Pixel bersama, duplikasi dan integrasi di Events Manager. Selisih belum membuktikan pengirim asing atau ROAS membengkak; jangan mencabut koneksi sebelum sumbernya dikonfirmasi.",
   "no-server-events": "Meta belum mencatat event server untuk Pixel ini.",
   "dataset-matches": "Tidak ada kelebihan event di atas ambang pemeriksaan; kelengkapan pengiriman dan atribusi belum dibuktikan oleh perbandingan ini.",
   // mengantar
