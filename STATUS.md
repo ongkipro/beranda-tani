@@ -1,7 +1,19 @@
 # STATUS — AdsBookCMS
 
-> Verified against disk: 2026-12-02 @ `d3e9d3c` (beranda-tani install on 1.12.1: leads kept 30 days; sections below retain their dated evidence). Previously: 2026-12-02 @ `3a448fd` (beranda-tani install on 1.12.0, deployed; sections below retain their dated evidence). Previously: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
+> Verified against disk: 2026-12-02 @ `9299c82` (beranda-tani install on 1.12.2, deployed; sections below retain their dated evidence). Previously: 2026-12-02 @ `d3e9d3c` (beranda-tani install on 1.12.1: leads kept 30 days; sections below retain their dated evidence). Previously: 2026-12-02 @ `3a448fd` (beranda-tani install on 1.12.0, deployed; sections below retain their dated evidence). Previously: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
 
+
+
+## 2026-12-02 — beranda-tani on 1.12.2: Meta panel window measured at 14 days (Singapore)
+
+- `9299c82` (product `676dbc9`, PR #203) deployed, Worker version `c9cf7d45`. Before deploy: `npm test` 1220/1221
+  (1 skipped by design), check 0/0/0, docs:check and preflight passed, built placement `aws:ap-southeast-1`, cron
+  `7 * * * *`. Live: `/`, `/produk`, `/produk/bensu`, `/bensu-jagung`, `/thanks` 200 with `cf-placement: local-SIN`;
+  `/admin` 302 to `/hello`; Pixel smoke (beacons aborted) PageView and ViewContent `eid` equal to CAPI `event_id`.
+- The comparison through the deployed code, real data: InitiateCheckout 604/607, AddToCart 909/936, ViewContent
+  20,905/20,934 match; Purchase 5,721/489 and PageView 86,723/22,147 are flagged. 1.12.1 (seven days) had flagged
+  all five. The two remaining gaps are a count difference to check in Events Manager, not an identified sender.
+- Delivery itself was never affected: no change to Pixel, CAPI sending or checkout since 1.12.0.
 
 ## 2026-12-02 — beranda-tani deployed on 1.12.1 (Singapore)
 
