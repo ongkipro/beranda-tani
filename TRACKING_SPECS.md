@@ -1,6 +1,6 @@
 # AdsBookCMS Meta Pixel, CAPI, GTM, and Google Ads Specification
 
-> Verified against disk: 2026-11-10 @ `700bc21` (§13 COD sweep and the Meta Purchase metric added; other sections retain their recorded evidence)
+> Verified against disk: 2026-12-02 @ `c923b83` + feat/meta-signal-panel (§16.4 Meta-side comparison and the `meta-dataset` signal; Graph API v27.0). Previously: 2026-11-10 @ `700bc21` (§13 COD sweep and the Meta Purchase metric added; other sections retain their recorded evidence)
 
 This document owns the technical tracking contract for AdsBookCMS-rendered and headless storefronts. It covers event semantics, identity, browser/server boundaries, deduplication, durable delivery, store configuration, and verification. It does not claim attribution certainty, legal compliance, consent applicability, or live provider acceptance.
 
@@ -1004,7 +1004,7 @@ event coverage, deduplication and freshness that Events Manager shows
 ([reference](https://developers.facebook.com/docs/marketing-api/conversions-api/dataset-quality-api)):
 
 ```
-GET https://graph.facebook.com/v26.0/dataset_quality
+GET https://graph.facebook.com/<META_GRAPH_API_VERSION>/dataset_quality
     ?dataset_id=<pixel id>
     &fields=web{event_name,event_match_quality{composite_score,match_key_feedback{identifier,coverage{percentage}}},event_coverage{percentage,goal_percentage},dedupe_key_feedback{dedupe_key,browser_events_with_dedupe_key{percentage},server_events_with_dedupe_key{percentage}},data_freshness{upload_frequency}}
     &access_token=<the store's CAPI token>
@@ -1047,3 +1047,56 @@ How to read it, and what not to do about it:
   the suspect, unverified (revenleather.com, the Shopify store, may share it;
   it is out of scope for this product). `SubscribedButtonClick` is Meta's
   automatic event and can be turned off in Events Manager → Settings.
+
+### 16.4 A second sender on the pixel: compare Meta's count with the outbox (2026-12-02)
+
+The outbox proves what this store delivered. It cannot see another sender on
+the same pixel — another site, a hosted order form, a partner or Meta-enabled
+CAPI connection — and Meta optimises on those events all the same.
+
+Found on petanisejahtera.com (beranda-tani, pixel …16064), read-only: the
+store's outbox was healthy (81,424 rows in 30 days, all `sent` on the first
+attempt; every COD `INV-` order since 2026-11-05 has its Purchase; phone,
+external_id, fbp, fbc, IP and UA on 100% of Purchases). Meta's Dataset Quality
+API for the same pixel, 7 days:
+
+| Event | Server events at Meta (`event_delay.total_events`) | Sent by the store | EMQ | Meta's phone / external_id coverage |
+| --- | ---: | ---: | --- | --- |
+| Purchase | 5,743 | 246 (7 d) · 489 (14 d) | 6.1 (7.0 on 2026-11-10) | 4% / 7.75% |
+| PageView | 86,804 | 12,647 (7 d) | 6.1 | 0.3% / 21% |
+| ViewContent | 20,956 | 20,828 (14 d) | 6.1 | — / 90% |
+| InitiateCheckout | 600 | 606 (14 d) | 7.8 | 100% / 100% |
+| AddToCart | 900 | 932 (14 d) | 7.4 | 73% / 99% |
+
+Purchase and PageView came overwhelmingly from elsewhere, with an `event_id`
+but almost no customer keys, which is what pulled Purchase EMQ down. Every
+fleet storefront uses its own pixel, so the sender is outside this product. The
+store's token carries only `read_ads_dataset_quality`, so the per-source
+breakdown (`/<pixel>/stats`) answers "Missing Permission"; the source is named
+in Events Manager → Data sources → the pixel → Overview, per event.
+
+**Window.** Meta documents `event_delay.total_events` as the last 7 days, but
+for the three events no one else sent it matched the store's 14-day count
+(above). The comparison therefore counts the store over 14 days, so it can
+under-report a foreign sender and never invent one (`STORE_SENT_WINDOW_DAYS`).
+
+**What ships.** `src/lib/meta-dataset-quality.ts` reads the Dataset Quality API
+with the stored token and compares each of the store's five server events with
+the outbox. An event is foreign when Meta's count exceeds the store's by
+`FOREIGN_RATIO` 1.5× plus `FOREIGN_FLOOR` 50. It surfaces in two places:
+
+- `/admin/ads/meta` → **Kualitas sinyal**: per event, Meta's count, the
+  store's, EMQ, `event_id` share and Meta's phone/external_id coverage, plus
+  Meta's diagnostics, loaded on demand (`GET /api/admin/ads?view=signal`).
+- The `meta-dataset` health signal on `/admin/status` and the webhook alert:
+  `degraded` / `foreign-sender`, `unknown` when Meta cannot be asked
+  (`dataset-unreadable`) — a refusal is a missing read, never a delivery fault.
+
+The token is sent to Meta only; it never appears in a response, a report or an
+error message (`meta-dataset-quality.test.ts` asserts all three).
+
+**Not resolved by code.** Removing the other sender is the owner's step in
+Events Manager. Until it is removed, Ads Manager's Purchase count and ROAS on
+that pixel are inflated and campaigns optimising to Purchase learn from events
+that are not this store's orders; judge them on backend orders per
+`utm_campaign` instead.

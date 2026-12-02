@@ -30,10 +30,30 @@ interface ChangelogRelease {
 // changelog.test.ts fails when version.ts moves without a matching entry here.
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: "1.12.0",
+    date: "2 Desember 2026",
+    releaseTag: "2026.11-signal",
+    isLatest: true,
+    highlight: "Lihat apa yang benar-benar diterima Meta di Pixel toko.",
+    changes: [
+      {
+        title: "Tab Kualitas sinyal di halaman Meta",
+        description: "Jumlah event server yang dicatat Meta di Pixel dibandingkan dengan yang dikirim toko, lengkap dengan EMQ, event_id, cakupan telepon dan external_id, serta diagnosa dari Meta. Bila Meta menerima jauh lebih banyak, berarti ada sumber lain yang memakai Pixel yang sama.",
+      },
+      {
+        title: "Peringatan sumber lain di Pixel",
+        description: "Status operasional dan webhook peringatan kini memberi tahu bila ada sumber lain mengirim event ke Pixel toko. Event asing itu ikut dipelajari iklan dan membuat angka Purchase serta ROAS di Ads Manager membengkak.",
+      },
+      {
+        title: "Meta Graph API v27.0",
+        description: "Pengiriman Conversions API memakai versi terbaru Meta. Contoh payload di tab Inspeksi sinyal kini sama persis dengan yang dikirim toko.",
+      },
+    ],
+  },
+  {
     version: "1.11.0",
     date: "13 November 2026",
     releaseTag: "2026.11-signal",
-    isLatest: true,
     highlight: "Varian bisa disembunyikan dari toko tanpa dihapus.",
     changes: [
       {
