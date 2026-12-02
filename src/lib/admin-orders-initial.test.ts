@@ -166,3 +166,41 @@ test("a link sent to a buyer starts with the store's site, not the host the admi
   const [unconfigured] = await firstRows(d1, "?search=Siti", { siteUrl: "https://example.com" });
   assert.match(String(unconfigured.order_details_link), /^https:\/\/admin\.preview\.test\/thanks#/, "an unset site URL falls back to the request");
 });
+
+// OrderOnline "Filter Products" and the Produk -> Lihat pesanan drill-down.
+// The filter matches on order_items -> product_variants.product_id, never a
+// title, so a renamed product keeps its orders and two products with similar
+// names do not bleed into each other.
+test("a product link lists only the orders holding that product, and refuses a bad id", async () => {
+  const { sqlite, d1 } = await seed();
+  sqlite.exec(`
+    INSERT INTO products (id, store_id, title, slug, created_at)
+    VALUES (10002, 1, 'Produk Uji Dua', 'produk-uji-dua', '2026-10-29T00:00:00.000Z');
+    INSERT INTO product_variants (id, product_id, sku, title, price, weight_grams)
+    VALUES (20002, 10002, 'UJI-2', '1 liter', 90000, 1000);
+  `);
+  // Siti's order also holds the second product; Budi Hartono's holds only it.
+  sqlite.prepare("INSERT INTO order_items (order_id, variant_id, quantity, unit_price) SELECT id, 20002, 1, 90000 FROM orders WHERE customer_name = 'Siti Rahayu'").run();
+  sqlite.prepare("UPDATE order_items SET variant_id = 20002 WHERE order_id = (SELECT id FROM orders WHERE customer_name = 'Budi Hartono')").run();
+
+  assert.deepEqual((await firstRows(d1, "?product_id=10002")).map((row) => row.customer_name), ["Budi Hartono", "Siti Rahayu"]);
+  assert.deepEqual((await firstRows(d1, "?product_id=10001")).map((row) => row.customer_name), ["Rina Wati", "Siti Rahayu", "Budi Santoso"]);
+  // The lead (Agus Salim) holds product 10001 too and stays off this page.
+  assert.deepEqual((await firstRows(d1, "?product_id=10001&status=processing")).map((row) => row.customer_name), ["Siti Rahayu"]);
+  assert.deepEqual((await firstRows(d1, "?product_id=99999")).map((row) => row.customer_name), []);
+
+  // A malformed id is dropped by the page parser, and refused by the route.
+  assert.equal(initialOrderListFilters(new URLSearchParams("product_id=1;DROP")).productFilter, "all");
+  const url = new URL("https://admin.preview.test/api/admin/orders?product_id=abc");
+  const response = await listRoute({ url, request: new Request(url), locals: { runtimeEnv: { OMS_DB: d1 } } } as never);
+  assert.equal(response.status, 400);
+});
+
+test("the product menu counts orders per product and leaves leads out", async () => {
+  const { d1 } = await seed();
+  const url = new URL("https://admin.preview.test/api/admin/orders?source_options=1");
+  const response = await listRoute({ url, request: new Request(url), locals: { runtimeEnv: { OMS_DB: d1 } } } as never);
+  const payload = (await response.json()) as { product_options: Array<{ value: string; label: string; count: number }> };
+  // Five seeded rows, one of them a lead: four orders hold product 10001.
+  assert.deepEqual(payload.product_options, [{ value: "10001", label: "Produk Uji", count: 4 }]);
+});

@@ -16,6 +16,7 @@ import {
   Eye,
   Filter,
   Tags,
+  ShoppingBag,
 } from "lucide-react";
 import { catalogProductIdOrNull } from "../../lib/catalog-feed";
 import { toast } from "sonner";
@@ -138,6 +139,8 @@ function ProductActions({
 }) {
   const editUrl = `/admin/products/edit?id=${encodeURIComponent(String(product.id))}`;
   const storefrontUrl = `/produk/${product.slug}`;
+  // OrderOnline's product row opens the orders behind it; same drill-down.
+  const ordersUrl = `/admin/orders?product_id=${encodeURIComponent(String(product.id))}`;
 
   return (
     <DropdownMenu>
@@ -157,6 +160,12 @@ function ProductActions({
           <a href={editUrl} className="flex items-center gap-2">
             <Pencil className="size-4 text-slate-500" aria-hidden="true" />
             <span>Edit produk</span>
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href={ordersUrl} className="flex items-center gap-2">
+            <ShoppingBag className="size-4 text-slate-500" aria-hidden="true" />
+            <span>Lihat pesanan</span>
           </a>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

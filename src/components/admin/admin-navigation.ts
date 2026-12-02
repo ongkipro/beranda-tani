@@ -6,6 +6,7 @@ import {
   ChartNoAxesCombined,
   BadgeDollarSign,
   Boxes,
+  Calculator,
   CircleUserRound,
   ClipboardCheck,
   CodeXml,
@@ -65,6 +66,7 @@ export const adminNavGroups: AdminNavGroup[] = [
         keywords: "orders pesanan transaksi pelanggan terbengkalai abandoned leads",
         children: [
           { href: "/admin/orders/abandoned", label: "Pesanan tertinggal", icon: UserX },
+          { href: "/admin/orders/cod-audit", label: "Audit total COD", icon: Calculator },
         ],
       },
       {

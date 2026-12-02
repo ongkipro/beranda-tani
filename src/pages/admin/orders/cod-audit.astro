@@ -1,0 +1,19 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import AdminPageHeader from '../../../components/admin/AdminPageHeader.astro';
+import { CodAudit } from '../../../components/admin/CodAudit';
+
+export const prerender = false;
+---
+
+<AdminLayout title="Audit total COD" activeMenu="orders">
+  <div class="space-y-5">
+    <AdminPageHeader
+      title="Audit total COD"
+      description="Cocokkan total setiap order COD dengan harga barang, ongkir, dan biaya COD. Hanya membaca; tidak mengubah order."
+      backHref="/admin/orders"
+      backLabel="Pesanan"
+    />
+    <CodAudit client:load />
+  </div>
+</AdminLayout>

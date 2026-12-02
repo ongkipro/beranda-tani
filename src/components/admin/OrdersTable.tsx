@@ -72,6 +72,7 @@ import {
   Megaphone,
   PanelsTopLeft,
   RotateCcw,
+  Package,
 } from "lucide-react";
 
 type RiskLevel = "LOW" | "MEDIUM" | "HIGH" | "UNKNOWN";
@@ -641,6 +642,10 @@ export function OrdersTable({
   // `?source_slug=`, so it starts from the URL.
   const [sourceSlugFilter, setSourceSlugFilter] = useState(initialFilters.sourceSlugFilter);
   const [sourceSlugOptions, setSourceSlugOptions] = useState<FilterOption<string>[] | null>(null);
+  // Orders holding one product. Opened from Produk -> Lihat pesanan with
+  // `?product_id=`, so it starts from the URL.
+  const [productFilter, setProductFilter] = useState(initialFilters.productFilter);
+  const [productOptions, setProductOptions] = useState<FilterOption<string>[] | null>(null);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState<OrdersPagination>({
     page: 1,
@@ -689,7 +694,7 @@ export function OrdersTable({
       setLoadError("");
       try {
         const query = orderListQuery(
-          { search: searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter },
+          { search: searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter, productFilter },
           page,
           !sourceSlugOptions,
         );
@@ -708,6 +713,14 @@ export function OrdersTable({
             ...current,
             ...payload.crm_templates,
           }));
+        }
+        if (Array.isArray(payload.product_options)) {
+          setProductOptions(
+            (payload.product_options as Array<{ value: string; label: string; count: number }>).map((option) => ({
+              value: String(option.value),
+              label: `${option.label} (${Number(option.count) || 0})`,
+            })),
+          );
         }
         if (Array.isArray(payload.source_options)) {
           setSourceSlugOptions(
@@ -771,7 +784,15 @@ export function OrdersTable({
     dateSelection,
     sourceFilter,
     sourceSlugFilter,
+    productFilter,
   ]);
+
+  // A bulk action must never reach rows the operator can no longer see. The
+  // OrderOnline review found its selection survived a search that hid every
+  // row, with the bulk buttons still live. Any scope change clears it here.
+  useEffect(() => {
+    setSelectedOrderIds([]);
+  }, [searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter, productFilter]);
 
   const filteredOrders = orders;
   const firstVisibleOrder =
@@ -788,6 +809,7 @@ export function OrdersTable({
     paymentFilter !== "all",
     sourceFilter !== "all",
     sourceSlugFilter !== "all",
+    productFilter !== "all",
   ].filter(Boolean).length;
   const hasFilters =
     searchTerm.trim() !== "" ||
@@ -795,7 +817,8 @@ export function OrdersTable({
     shippingFilter !== "all" ||
     paymentFilter !== "all" ||
     sourceFilter !== "all" ||
-    sourceSlugFilter !== "all";
+    sourceSlugFilter !== "all" ||
+    productFilter !== "all";
   const handleShippingStatusChange = async (
     orderId: string,
     shippingStatus: string,
@@ -1032,6 +1055,7 @@ export function OrdersTable({
     setDateSelection({ filter: "all", start: "", end: "" });
     setSourceFilter("all");
     setSourceSlugFilter("all");
+    setProductFilter("all");
     setPage(1);
   };
   const crmUrls = useMemo(
@@ -1374,6 +1398,24 @@ export function OrdersTable({
                 options={SOURCE_FILTER_OPTIONS}
               />
             </FilterField>
+            <FilterField label="Produk" htmlFor="filter-product" size="sm">
+              <FilterSelect
+                id="filter-product"
+                icon={Package}
+                value={productFilter}
+                onValueChange={(value) => {
+                  setProductFilter(value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: "all", label: "Semua produk" },
+                  ...(productOptions ?? []),
+                  ...(productFilter !== "all" && !(productOptions ?? []).some((option) => option.value === productFilter)
+                    ? [{ value: productFilter, label: `Produk #${productFilter}` }]
+                    : []),
+                ]}
+              />
+            </FilterField>
             <FilterField label="Halaman sumber" htmlFor="filter-source-page" size="sm">
               <FilterSelect
                 id="filter-source-page"
@@ -1402,7 +1444,7 @@ export function OrdersTable({
             <ExportCsvButton
               kind="orders"
               query={new URLSearchParams(
-                orderListQuery({ search: searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter }, 1, false),
+                orderListQuery({ search: searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter, productFilter }, 1, false),
               )}
               title="Semua order dengan filter ini, satu baris per produk"
             />

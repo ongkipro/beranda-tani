@@ -272,7 +272,7 @@ export const GET: APIRoute = async ({ url, locals, request }) => {
         LIMIT ? OFFSET ?
       `).bind(...params, limit, offset);
     const withSourceOptions = url.searchParams.get('source_options') === '1';
-    const [countResult, rowResult, summaryResult, crmResult, bankResult, statusCountResult, labelResult, facetResult] = await db.batch([
+    const [countResult, rowResult, summaryResult, crmResult, bankResult, statusCountResult, labelResult, facetResult, productOptionResult] = await db.batch([
       countStmt,
       ordersStmt,
       // Scoped to the active filters. These cards used to answer for the whole
@@ -300,6 +300,19 @@ export const GET: APIRoute = async ({ url, locals, request }) => {
       withSourceOptions
         ? sourceFacetStatement(db, 'orders')
         : db.prepare('SELECT NULL AS slug, 0 AS count WHERE 0'),
+      // The product filter's menu: every product that has ever been ordered,
+      // with its order count, asked for with the source menu.
+      withSourceOptions
+        ? db.prepare(`
+            SELECT p.id AS id, p.title AS title, COUNT(DISTINCT oi.order_id) AS count
+            FROM order_items oi
+            JOIN product_variants pv ON pv.id = oi.variant_id
+            JOIN products p ON p.id = pv.product_id
+            JOIN orders o ON o.id = oi.order_id AND o.shipping_status <> 'abandoned'
+            GROUP BY p.id, p.title
+            ORDER BY count DESC, p.title
+            LIMIT 200`)
+        : db.prepare('SELECT NULL AS id, NULL AS title, 0 AS count WHERE 0'),
     ]);
     const facets = (facetResult?.results ?? []) as Array<{ slug: string; count: number }>;
     const sourceLabels = sourceLabelsFromRows(
@@ -398,6 +411,15 @@ export const GET: APIRoute = async ({ url, locals, request }) => {
         };
       }),
       ...(withSourceOptions ? { source_options: sourceFilterOptions(facets, sourceLabels) } : {}),
+      ...(withSourceOptions
+        ? {
+            product_options: ((productOptionResult?.results ?? []) as Array<{ id: number; title: string | null; count: number }>).map((row) => ({
+              value: String(row.id),
+              label: row.title || `Produk #${row.id}`,
+              count: Number(row.count) || 0,
+            })),
+          }
+        : {}),
       crm_templates: crm.templates,
       pagination: {
         page,

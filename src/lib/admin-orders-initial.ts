@@ -16,6 +16,8 @@ export type OrderListFilters = {
   dateSelection: ReturnType<typeof adminDateSelectionFromQuery>;
   sourceFilter: string;
   sourceSlugFilter: string;
+  /** `products.id` as a string, or "all" (OrderOnline "Filter Products"). */
+  productFilter: string;
 };
 
 /** The filters a deep link opens the list under. */
@@ -27,6 +29,7 @@ export function initialOrderListFilters(pageQuery: URLSearchParams): OrderListFi
     dateSelection: adminDateSelectionFromQuery(pageQuery),
     sourceFilter: "all",
     sourceSlugFilter: pageQuery.get("source_slug") || "all",
+    productFilter: /^\d{1,12}$/.test(pageQuery.get("product_id") || "") ? String(pageQuery.get("product_id")) : "all",
   };
 }
 
@@ -46,6 +49,7 @@ export function orderListQuery(filters: OrderListFilters, page: number, withSour
   }
   if (filters.sourceFilter !== "all") query.set("source", filters.sourceFilter);
   if (filters.sourceSlugFilter !== "all") query.set("source_slug", filters.sourceSlugFilter);
+  if (filters.productFilter !== "all") query.set("product_id", filters.productFilter);
   if (withSourceOptions) query.set("source_options", "1");
   return query;
 }

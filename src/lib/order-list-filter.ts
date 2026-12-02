@@ -4,6 +4,23 @@ import { ADMIN_SHIPPING_STATUSES } from "./order-lifecycle.ts";
 import { sourceSlugPredicate } from "./source-slug.ts";
 
 /**
+ * An order holds the product when any of its lines is one of the product's
+ * variants. Bound to `products.id`, never a title or slug. Unqualified
+ * `orders.id`: used over `orders` alone, like every predicate here.
+ */
+export const PRODUCT_FILTER_SQL =
+  "EXISTS (SELECT 1 FROM order_items oi JOIN product_variants pv ON pv.id = oi.variant_id WHERE oi.order_id = orders.id AND pv.product_id = ?)";
+
+/** `null` for no filter, a positive integer id, or "invalid" for anything else. */
+export function productIdFilter(raw: string | null): number | null | "invalid" {
+  const value = String(raw ?? "").trim();
+  if (value === "" || value === "all") return null;
+  if (!/^\d{1,12}$/.test(value)) return "invalid";
+  const id = Number(value);
+  return id > 0 ? id : "invalid";
+}
+
+/**
  * The filters behind the three order screens — Pesanan, Pesanan tertinggal
  * and Pengiriman — read once from the query string. Each list route and the
  * CSV export (`/api/admin/orders/export`) build their WHERE from here, so an
@@ -116,6 +133,17 @@ export function orderListFilter(searchParams: URLSearchParams):
   if (period.sql) {
     parts.push(period.sql);
     params.push(...period.params);
+  }
+  // Orders that contain a product (OrderOnline "Filter Products", and the
+  // Produk -> Lihat pesanan drill-down). Positive integers only; one EXISTS on
+  // order_items, which idx_order_items_order_id keeps to the order's own rows.
+  const productId = productIdFilter(searchParams.get("product_id"));
+  if (productId === "invalid") {
+    return { ok: false, status: 400, error: "Filter produk tidak valid." };
+  }
+  if (productId !== null) {
+    parts.push(PRODUCT_FILTER_SQL);
+    params.push(productId);
   }
   // The landing page the order came from (PRD A36). A read filter only.
   const sourceSlug = sourceSlugPredicate(searchParams.get("source_slug"));
