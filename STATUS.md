@@ -2,6 +2,14 @@
 
 > Verified against disk: 2026-12-02 @ `3a448fd` (beranda-tani install on 1.12.0, deployed; sections below retain their dated evidence). Previously: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
 
+## 2026-12-02 — interpretation correction (install branch; not deployed)
+
+The previous entry records a dataset count discrepancy, not the identity of a sender or the effect on attributed ROAS. The deployed panel compared Meta's seven-day count against fourteen days of local enqueues. The local correction compares seven days and labels the result as a discrepancy. Confirm the dataset, event source and integration in Events Manager before changing any connection. The 30-day outbox retention also makes missing rows at its boundary inconclusive; do not backfill those orders on that evidence.
+
+Of 59 recorded gateway transactions, 54 expired (51 QRIS, 3 VA) and 5 QRIS attempts failed. No settlement is recorded. This does not establish whether a buyer tried to pay or the gateway settled outside the CMS. The hourly Advice path rechecks recently expired instructions for 24 hours and requires explicit paid evidence. Compare a known settled reference with the operator's provider record before changing this rule. Manual transfers are a separate payment rail.
+
+Fulfilment is operator-released. Missing dispatch IDs or tracking numbers in the CMS are unknown outcomes, not proof of a failed shipment. Use the actual fulfilment system as the reconciliation source; do not send delivered events or dispatch pending orders to fill a reporting gap.
+
 ## 2026-12-02 — beranda-tani on 1.12.0: Meta dataset comparison live; a second sender on the pixel
 
 - **Deployed** `3a448fd` (product 1.12.0, PR #200) to petanisejahtera.com, Worker version `ba1a37f0`;
