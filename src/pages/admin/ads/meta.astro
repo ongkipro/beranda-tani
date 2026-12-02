@@ -211,7 +211,7 @@ const outline = buttonVariants({ variant: 'outline' });
           <div class="space-y-1">
             <h3 class="text-base font-semibold text-slate-900">Apa yang diterima Meta di Pixel ini</h3>
             <p class="text-xs text-slate-500">
-              Event server yang tercatat di Meta dibandingkan dengan event yang dikirim {storeName}. Selisih besar perlu diperiksa di Events Manager; angka ini belum membuktikan pengirim lain atau perubahan ROAS.
+              Event server yang tercatat di Meta dibandingkan dengan event yang dikirim {storeName}. Pixel ini juga dipakai situs Berdu, jadi Meta wajar mencatat lebih banyak event daripada kiriman toko ini.
             </p>
           </div>
           <button id="signalRefresh" type="button" class={outline}>Periksa sekarang</button>
@@ -457,12 +457,12 @@ const outline = buttonVariants({ variant: 'outline' });
       if (report.verdict === 'foreign-sender') {
         const foreignNames = report.events.filter((event) => event.foreign).map((event) => event.eventName).join(', ');
         showVerdict(
-          'bad',
-          `Ada selisih jumlah event yang perlu diperiksa (${foreignNames}). ${
+          'info',
+          `Meta mencatat lebih banyak event dari sumber lain di Pixel ini (${foreignNames}). ${
             purchase && purchase.serverEvents !== null
               ? `Meta mencatat ${idNumber.format(purchase.serverEvents)} Purchase server, toko ini mengirim ${idNumber.format(purchase.sentByStore)}. `
               : ''
-          }Bandingkan periode, sumber event, dan integrasi di Events Manager sebelum mengubah koneksi atau campaign. Selisih ini belum membuktikan pengirim asing maupun ROAS yang membengkak; Pixel yang memang dibagi beberapa toko juga dapat menghasilkan selisih.`,
+          }Pixel ini juga dipakai situs Berdu, jadi selisih ini wajar. Pengiriman toko ini dinilai dari kolom event_id dan cakupan identitas, serta dari Status operasional.`,
         );
       } else if (report.verdict === 'no-server-events') {
         showVerdict('info', 'Meta belum mencatat event server untuk Pixel ini.');
@@ -472,9 +472,9 @@ const outline = buttonVariants({ variant: 'outline' });
       if (signalSentHead) signalSentHead.textContent = `Dikirim toko (${report.sentWindowDays} hari)`;
       for (const event of report.events) {
         const row = document.createElement('tr');
-        if (event.foreign) row.className = 'bg-rose-50/60';
+        if (event.foreign) row.className = 'bg-slate-50';
         row.append(
-          cell(event.foreign ? `${event.eventName} · selisih` : event.eventName, 'p-3 font-medium text-slate-900'),
+          cell(event.foreign ? `${event.eventName} · ada sumber lain` : event.eventName, 'p-3 font-medium text-slate-900'),
           cell(event.serverEvents === null ? '—' : idNumber.format(event.serverEvents)),
           cell(idNumber.format(event.sentByStore)),
           cell(event.emq === null ? '—' : String(event.emq)),

@@ -148,12 +148,14 @@ test("the token reaches Meta and nowhere else, not even in a refusal", async () 
   assert.ok(!JSON.stringify(report).includes(TOKEN), "the report never carries the token");
 });
 
-test("the health signal is red only for a foreign sender, amber when Meta cannot be asked", async () => {
+test("a shared pixel is reported, never red; a refused read stays unknown", async () => {
   const database = outboxDatabase([["Purchase", "sent", new Date().toISOString()]]);
   const config = { metaPixelId: "864827328016064", metaCapiToken: TOKEN };
 
   const foreign = classifyMetaDataset(await readMetaSignalReport(database, config, fakeFetch(200, metaBody(5_743))), NOW);
-  assert.equal(foreign.state, "degraded");
+  // beranda-tani shares the pixel with its Berdu site (owner, 2026-12-02): the
+  // gap is expected, so it must not hold /admin/status degraded or page anyone.
+  assert.equal(foreign.state, "unknown");
   assert.equal(foreign.reason, "foreign-sender");
   assert.equal(foreign.metrics.purchaseAtMeta, 5_743);
   assert.equal(foreign.metrics.purchaseEmq, 6.1);

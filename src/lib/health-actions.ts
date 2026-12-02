@@ -50,7 +50,7 @@ export const REASONS: Record<string, string> = {
   "dataset-unreadable":
     "Meta tidak menjawab Dataset Quality API (token tanpa izin baca kualitas dataset, atau Meta sedang gangguan). Pengiriman event tidak terpengaruh.",
   "foreign-sender":
-    "Jumlah event server Meta jauh lebih besar daripada kiriman toko pada periode yang sama. Periksa periode, Pixel bersama, duplikasi dan integrasi di Events Manager. Selisih belum membuktikan pengirim asing atau ROAS membengkak; jangan mencabut koneksi sebelum sumbernya dikonfirmasi.",
+    "Meta mencatat lebih banyak event server daripada kiriman toko ini. Pixel ini juga dipakai situs Berdu, jadi selisih ini wajar dan bukan gangguan pengiriman. Kesehatan pengiriman toko dibaca dari Antrean Meta CAPI dan Order COD tanpa Purchase.",
   "no-server-events": "Meta belum mencatat event server untuk Pixel ini.",
   "dataset-matches": "Tidak ada kelebihan event di atas ambang pemeriksaan; kelengkapan pengiriman dan atribusi belum dibuktikan oleh perbandingan ini.",
   // mengantar
@@ -141,7 +141,7 @@ export const HEALTH_ACTIONS: Record<HealthSignalId, Record<string, HealthAction 
     unreadable: null,
     "meta-not-configured": META,
     "dataset-unreadable": META,
-    "foreign-sender": META,
+    "foreign-sender": null,
     "no-server-events": null,
     "dataset-matches": null,
   },

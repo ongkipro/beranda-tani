@@ -191,7 +191,7 @@ test("health and schema failures map only to bounded redacted alert state", () =
       },
       {
         id: "meta-dataset",
-        state: "degraded",
+        state: "unknown",
         reason: "foreign-sender",
         lastAt: null,
         ageMinutes: null,
@@ -214,8 +214,8 @@ test("health and schema failures map only to bounded redacted alert state", () =
     { id: "google-ads-outbox", state: "firing", reason: "terminal-failures" },
     // Audit 2026-11-10: an order that never became an event is in no queue.
     { id: "meta-purchase-coverage", state: "firing", reason: "orders-without-purchase" },
-    // 2026-12-02: a second sender on the pixel is in no queue either.
-    { id: "meta-dataset", state: "firing", reason: "foreign-sender" },
+    // A shared pixel (beranda-tani + its Berdu site) is reported, never paged.
+    { id: "meta-dataset", state: "unknown", reason: "foreign-sender" },
   ]);
   assert.deepEqual(
     schemaAlertFromError(

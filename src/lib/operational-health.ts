@@ -651,8 +651,13 @@ export function classifyMetaDataset(report: MetaSignalReport | null, now: number
     foreignEvents: report.events.filter((event) => event.foreign).length,
   };
   if (purchase?.emq !== null && purchase?.emq !== undefined) metrics.purchaseEmq = purchase.emq;
+  // beranda-tani (owner, 2026-12-02): the pixel is shared with the store's
+  // Berdu site, which sends its own Purchase and PageView. A count gap here is
+  // expected and says nothing about this store's delivery, so it is reported,
+  // never `degraded`: a signal that stays red forever is an alarm nobody reads.
+  // Delivery faults are owned by capi-outbox, meta-capi and meta-purchase-coverage.
   if (report.verdict === "foreign-sender") {
-    return signal("meta-dataset", "degraded", "foreign-sender", null, now, metrics);
+    return signal("meta-dataset", "unknown", "foreign-sender", null, now, metrics);
   }
   if (report.verdict === "no-server-events") {
     return signal("meta-dataset", "unknown", "no-server-events", null, now, metrics);

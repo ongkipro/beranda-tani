@@ -4,6 +4,24 @@
 
 
 
+
+## 2026-12-02 — beranda-tani: the pixel is shared with Berdu; tracking audit of the CMS leg
+
+- **Owner decision:** pixel 864827328016064 also runs on the store's Berdu site, so Meta counting more Purchase and
+  PageView than this store sends is expected. Install-only change: `meta-dataset` reports the gap as `unknown`
+  (`foreign-sender` reason kept), never `degraded`, so it neither holds `/admin/status` red nor pages the webhook;
+  the Meta page shows it as information. Delivery is judged by `capi-outbox`, `meta-capi` and
+  `meta-purchase-coverage`. A test fails if the gap is made red again (mutation checked).
+- **CMS leg, 7 days, read-only:** external_id, fbp, fbc, IP and UA on ~100% of every server event; Purchase carries
+  phone, name and province on 100% (city 1%: the form does not ask); `content_ids` on 100% of ViewContent,
+  AddToCart, InitiateCheckout and Purchase, all five-digit catalogue ids; currency IDR. Purchase `value` equals the
+  goods (sum of order items) on 248/248, by design: no shipping or COD fee; `/thanks` uses the same server value.
+- **Live sweep, every sitemap URL plus `aussie-formulabaru-evrpro` (29), beacons aborted:** all 200, one pixel, no
+  page error, `_fbc` and `_fbp` set; every Pixel `eid` equals its CAPI `event_id`; ViewContent `content_ids` equal
+  the server's product id on all 4 product and 17 landing pages (Aussie 73473, Bensu 76672, Saratoga 47195, Kojien
+  31530). The home page sent no PageView inside the 5 s window once; re-run at 12 s it sent PageView with a
+  matching `event_id` twice out of two: the deferred pixel load, not a defect.
+
 ## 2026-12-02 — beranda-tani on 1.12.2: Meta panel window measured at 14 days (Singapore)
 
 - `9299c82` (product `676dbc9`, PR #203) deployed, Worker version `c9cf7d45`. Before deploy: `npm test` 1220/1221
