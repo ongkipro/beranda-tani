@@ -23,7 +23,7 @@ distance behind the product, last deploy and schema for each local clone.
 | 6 | baven.shop | `ongkipro/bavenshop` | `install/bavenshop` | **1.10.0** | 0 | 80/80 | 2026-11-10 |
 | 7 | page.numaskin.id | `ongkipro/numaskin-adbook` | `main` | **1.10.0** | 0 | 80/80 | 2026-11-10 |
 | 8 | page.revenleather.com | `ongkipro/revenleather` | `main` | **1.11.0** | 0 | 81/81 | 2026-11-13 |
-| 9 | petanisejahtera.com (+ petanisawit.com, beranda.click) | `ongkipro/beranda-tani` | `install/beranda-tani` | **1.10.0** | 0 | 80/80 | 2026-11-10 |
+| 9 | petanisejahtera.com (+ petanisawit.com, beranda.click) | `ongkipro/beranda-tani` | `install/beranda-tani` | **1.12.0** | 0 | 81/81 | 2026-12-02 |
 | 10 | klikinaja.shop | `ongkipro/klikinaja` | `install/klikinaja` | **1.9.2** | 0 | 80/80 | 2026-11-02 |
 | 11 | skincarebpom.shop | `ongkipro/skincarebpom` | `install/skincarebpom` | 1.8.5 in tree, 371 uncommitted files | 201 | 62/80 | 2026-10-18 |
 | 12 | cekat.shop | `ongkipro/cekat-shop` | `main` (local clone) | **1.10.0** | 0 | 80/80 | 2026-11-10 |

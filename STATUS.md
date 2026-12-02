@@ -1,6 +1,24 @@
 # STATUS — AdsBookCMS
 
-> Verified against disk: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
+> Verified against disk: 2026-12-02 @ `3a448fd` (beranda-tani install on 1.12.0, deployed; sections below retain their dated evidence). Previously: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
+
+## 2026-12-02 — beranda-tani on 1.12.0: Meta dataset comparison live; a second sender on the pixel
+
+- **Deployed** `3a448fd` (product 1.12.0, PR #200) to petanisejahtera.com, Worker version `ba1a37f0`;
+  preflight passed, `npm test` 1216/1217 (1 skipped by design), check 0/0/0, build ok. Live: `/`, `/produk`,
+  `/produk/bensu`, `/bensu-jagung`, `/landing-page`, `/thanks` 200; `/admin` 302; petanisawit.com 301 to the
+  canonical host. Pixel smoke with every beacon aborted: one pixel id, PageView and ViewContent `eid` equal to
+  their CAPI `event_id`, five click-id cookies, no page error.
+- **Meta's view through the shipped code** (`meta-dataset-quality.ts`, stored token, never printed):
+  verdict `foreign-sender`. Purchase 5,727 server events at Meta against 489 sent by the store in 14 days;
+  PageView 86,638 against 22,081. InitiateCheckout (604/606), AddToCart (906/935) and ViewContent
+  (20,881/20,871) match. Purchase EMQ 6.1. The `meta-dataset` signal will read `degraded` and page the
+  webhook (not configured on this install) until the other sender is removed.
+- **Owner's step:** Events Manager → pixel 864827328016064 → Overview (source per event) and Settings
+  (Conversions API, partner integrations); remove the other sender or move it to its own pixel. Until then
+  judge campaigns on backend orders per `utm_campaign`, not on Ads Manager Purchase/ROAS.
+- **Also found (not code):** 30 days with 0 confirmed, dispatched or resi'd orders in the CMS; 0 of 59
+  AutoLaris QRIS/VA payments paid (all expired or failed). Audit details: product BUILD-LOG Entry 275.
 
 ## 2026-11-10 — after the rollout
 
