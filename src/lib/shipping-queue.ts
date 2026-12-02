@@ -1,3 +1,5 @@
+import { isExternalShipment } from "./external-shipment.ts";
+
 export const SHIPPING_QUEUE_IDS = [
   "all",
   "needs_waybill",
@@ -23,6 +25,9 @@ export function matchesShippingQueue(
 ): boolean {
   if (queue === "all") return true;
   if (queue === "delivered") return shipment.shippingStatus === "delivered";
+  // A parcel sent outside Mengantar has no Mengantar pickup or counter to
+  // queue for; it shows under "Semua" and moves on by manual status changes.
+  if (isExternalShipment(shipment.providerOrderId)) return false;
   if (queue === "needs_waybill") {
     return (
       shipment.shippingStatus === "processing" &&

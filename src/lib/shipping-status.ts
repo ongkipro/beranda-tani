@@ -16,3 +16,16 @@ export const SHIPPING_STATUS_LABELS: Record<string, string> = {
 
 export const shippingStatusLabel = (status: string | null | undefined) =>
   (status && SHIPPING_STATUS_LABELS[status]) || status || "—";
+
+/**
+ * The same word, for one order. A parcel sent outside Mengantar
+ * (`provider_order_id` starting `external:`, see external-shipment.ts) is
+ * "Diproses (kurir lain)", never "Diproses Mengantar".
+ */
+export const orderShippingStatusLabel = (
+  status: string | null | undefined,
+  providerOrderId: string | null | undefined,
+) =>
+  status === "processing" && typeof providerOrderId === "string" && providerOrderId.startsWith("external:")
+    ? "Diproses (kurir lain)"
+    : shippingStatusLabel(status);

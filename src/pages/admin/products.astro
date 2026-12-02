@@ -6,6 +6,7 @@ import {
 } from '../../components/admin/ProductCatalog';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import AdminPageHeader from '../../components/admin/AdminPageHeader.astro';
+import { ProductTransferActions } from '../../components/admin/ProductTransferActions';
 import { getRuntimeEnv } from '../../lib/env';
 
 export const prerender = false;
@@ -91,6 +92,7 @@ if (database?.prepare) {
       description="Kelola katalog, harga, stok, dan storefront form dari satu tempat."
     >
       <div slot="actions" class="grid grid-cols-2 gap-2 sm:flex">
+        <ProductTransferActions client:load />
         <a href="/admin/landing-pages" class="btn-secondary">Landing pages</a>
         <a href="/admin/products/new" class="btn-primary">Tambah produk</a>
       </div>

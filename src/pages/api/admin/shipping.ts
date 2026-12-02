@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { EXTERNAL_PROVIDER_PREFIX, isExternalShipment } from "../../../lib/external-shipment.ts";
 import { jsonError, jsonOk } from "../../../lib/api";
 import { getRuntimeEnv } from "../../../lib/env";
 import { matchesShippingQueue } from "../../../lib/shipping-queue";
@@ -272,6 +273,7 @@ export const PATCH: APIRoute = async ({ locals, request }) => {
                 stock_restored_at
               FROM orders
               WHERE provider_order_id IS NOT NULL
+                AND provider_order_id NOT LIKE '${EXTERNAL_PROVIDER_PREFIX}%'
                 AND cnote_no IS NOT NULL
                 AND shipping_status IN ('processing', 'shipped')
               ORDER BY id ASC
@@ -307,7 +309,7 @@ export const PATCH: APIRoute = async ({ locals, request }) => {
       }
 
       const needsProvider = queue.some(
-        ({ row }) => Boolean(row?.provider_order_id && row.cnote_no),
+        ({ row }) => Boolean(row?.provider_order_id && row.cnote_no && !isExternalShipment(row.provider_order_id)),
       );
       let client: MengantarClient | null = null;
       if (needsProvider) {
@@ -328,6 +330,18 @@ export const PATCH: APIRoute = async ({ locals, request }) => {
             localStatus: "",
             providerStatus: null,
             error: "Order tidak ditemukan.",
+          });
+          continue;
+        }
+        if (isExternalShipment(row.provider_order_id)) {
+          // Sent outside Mengantar: its resi is not a Mengantar tracking id.
+          unchanged += 1;
+          results.push({
+            orderId: row.id,
+            orderNumber: row.order_number,
+            localStatus: row.shipping_status,
+            providerStatus: null,
+            error: "Resi eksternal; status diperbarui manual.",
           });
           continue;
         }
@@ -579,6 +593,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
         AND id IN (${placeholders})
         AND shipping_status = 'processing'
         AND cnote_no IS NOT NULL
+        AND provider_order_id NOT LIKE '${EXTERNAL_PROVIDER_PREFIX}%'
         AND pickup_schedule_id IS NULL
         AND mengantar_handover IS NOT 'drop_off'
     `,

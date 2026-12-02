@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { externalShipmentRefusal, parseExternalShipment, RECORD_EXTERNAL_SHIPMENT_SQL } from '../../../../lib/external-shipment.ts';
 import { effectivePaymentStatus } from '../../../../lib/autolaris-payment.ts';
 import { jsonError, jsonOk } from '../../../../lib/api';
 import { getRuntimeEnv } from '../../../../lib/env';
@@ -54,7 +55,7 @@ const SHIPPING_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'ret
 const PAID_STATUSES = new Set(['paid', 'settled', 'success']);
 
 type OrderUpdatePayload = {
-  action?: 'dispatch-order' | 'refresh-scoring' | 'push-kelola' | 'switch-payment' | 'release-dispatch-unknown' | 'link-accepted-dispatch';
+  action?: 'dispatch-order' | 'refresh-scoring' | 'push-kelola' | 'switch-payment' | 'release-dispatch-unknown' | 'link-accepted-dispatch' | 'record-external-shipment';
   /** `switch-payment`: the prepaid method (src/lib/payment-switch.ts). */
   switch_payment?: unknown;
   /** `dispatch-order`: drop-off or a scheduled pickup (PRD A46); absent means drop-off. */
@@ -355,6 +356,7 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
         cnote_no: order.cnote_no,
         provider_order_id: order.provider_order_id,
         provider_dispatch_error: order.provider_dispatch_error,
+        provider_dispatch_claimed_at: order.provider_dispatch_claimed_at,
         dispatchEligible: dispatch.eligible,
         dispatchReason: dispatch.reason,
         receiver_delivery_rate: order.receiver_delivery_rate,
@@ -444,6 +446,26 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       const released = await releaseUnknownMengantarDispatch(db, current.id);
       if (!released) return jsonError('Order tidak sedang menunggu pengecekan Mengantar.', 409);
       return jsonOk({ message: `${current.order_number} boleh di-push ulang ke Mengantar.` });
+    }
+    // A resi from outside Mengantar (own courier, another aggregator). Moves a
+    // pending order to processing with the courier and resi; never paid or
+    // delivered. external-shipment.ts owns the rules and the guarded write.
+    if (action === 'record-external-shipment') {
+      const parsed = parseExternalShipment({ courier: body.courier_code, resi: body.cnote_no });
+      if (!parsed.ok) return jsonError(parsed.error, 422);
+      const refusal = externalShipmentRefusal(current);
+      if (refusal) return jsonError(refusal, 409);
+      const written = await db
+        .prepare(RECORD_EXTERNAL_SHIPMENT_SQL)
+        .bind(parsed.providerOrderId, parsed.courier, parsed.resi, new Date().toISOString(), current.id)
+        .run();
+      if (!Number(written.meta?.changes)) {
+        return jsonError('Order berubah saat menyimpan resi. Muat ulang lalu coba lagi.', 409);
+      }
+      return jsonOk({
+        message: `Resi ${parsed.resi} (${parsed.courier}) dicatat untuk ${current.order_number}.`,
+        data: { courier_code: parsed.courier, cnote_no: parsed.resi, shipping_status: 'processing', provider_order_id: parsed.providerOrderId },
+      });
     }
     if (action === 'switch-payment') {
       const target = parsePaymentSwitchTarget(body.switch_payment);

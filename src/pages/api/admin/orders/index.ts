@@ -399,6 +399,10 @@ export const GET: APIRoute = async ({ url, locals, request }) => {
           ...buyerOrderLinks(buyerLinkOrigin(locals.tenant?.siteUrl, url.origin), row),
           dispatch_eligible: dispatch.eligible,
           dispatch_reason: dispatch.reason,
+          // The row menu offers shipping status changes only once a shipment
+          // exists (OrdersTable reads providerOrderId), and an external one
+          // reads "Diproses (kurir lain)". It was mapped but never sent.
+          provider_order_id: row.provider_order_id,
           provider_dispatch_error: row.provider_dispatch_error,
           receiver_delivery_rate: row.receiver_delivery_rate,
           receiver_risk_label: row.receiver_risk_label,

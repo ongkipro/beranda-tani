@@ -141,7 +141,66 @@ async function loadProducts(
   }));
 }
 
-async function generateProductId(database: D1Database) {
+/** The rows a new product writes. Shared by the product form and CSV import. */
+export function productInsertStatements(
+  db: D1Database,
+  productId: number,
+  storeId: number,
+  product: ParsedProductForInsert,
+  createdAt: string,
+) {
+  return [
+    db
+      .prepare(
+        `
+        INSERT INTO products (
+          id, store_id, title, slug, category, brand, description,
+          google_category_id, google_category_path, is_active, image_url, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      )
+      .bind(
+        productId,
+        storeId,
+        product.title,
+        product.slug,
+        product.category,
+        product.brand ?? null,
+        product.description ?? null,
+        product.google_category_id ?? null,
+        product.google_category_path ?? null,
+        product.is_active ? 1 : 0,
+        product.image_url,
+        createdAt,
+      ),
+    ...product.variants.map((variant) =>
+      db
+        .prepare(
+          `
+        INSERT INTO product_variants (
+          product_id, sku, title, price, compare_price, weight_grams, stock, is_active
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+        )
+        .bind(
+          productId,
+          variant.sku,
+          variant.title,
+          variant.price,
+          variant.compare_price,
+          variant.weight_grams,
+          variant.stock,
+          variant.is_active ? 1 : 0,
+        ),
+    ),
+  ];
+}
+
+type ParsedProductForInsert = Extract<ReturnType<typeof parseProductMutationPayload>, { value: unknown }>["value"];
+
+export async function generateProductId(database: D1Database) {
   for (let attempt = 0; attempt < 40; attempt += 1) {
     const candidate = createCatalogProductId();
     const existing = await database
@@ -226,56 +285,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     const productId = await generateProductId(db);
-    const createdAt = new Date().toISOString();
-    const statements = [
-      db
-        .prepare(
-          `
-        INSERT INTO products (
-          id, store_id, title, slug, category, brand, description,
-          google_category_id, google_category_path, is_active, image_url, created_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `,
-        )
-        .bind(
-          productId,
-          storeRow.id,
-          parsed.value.title,
-          parsed.value.slug,
-          parsed.value.category,
-          parsed.value.brand ?? null,
-          parsed.value.description ?? null,
-          parsed.value.google_category_id ?? null,
-          parsed.value.google_category_path ?? null,
-          parsed.value.is_active ? 1 : 0,
-          parsed.value.image_url,
-          createdAt,
-        ),
-      ...parsed.value.variants.map((variant) =>
-        db
-          .prepare(
-            `
-        INSERT INTO product_variants (
-          product_id, sku, title, price, compare_price, weight_grams, stock, is_active
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `,
-          )
-          .bind(
-            productId,
-            variant.sku,
-            variant.title,
-            variant.price,
-            variant.compare_price,
-            variant.weight_grams,
-            variant.stock,
-            variant.is_active ? 1 : 0,
-          ),
-      ),
-    ];
-
-    await db.batch(statements);
+    await db.batch(productInsertStatements(db, productId, storeRow.id, parsed.value, new Date().toISOString()));
     const products = await loadProducts(db, productId);
     return jsonOk(
       {

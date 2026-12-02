@@ -18,7 +18,8 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { ExportCsvButton } from "./ExportCsvButton";
-import { SHIPPING_STATUS_LABELS } from "@/lib/shipping-status";
+import { orderShippingStatusLabel, SHIPPING_STATUS_LABELS } from "@/lib/shipping-status";
+import { isExternalShipment } from "@/lib/external-shipment";
 import { MengantarPickupFields } from "./MengantarPickupFields";
 import { defaultPickupSlot, mengantarPickupSlot } from "@/lib/mengantar-order";
 import { Input } from "../ui/input";
@@ -190,7 +191,7 @@ const dateTime = (value: string) =>
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({ status, providerOrderId }: { status: string; providerOrderId?: string | null }) {
   const style = statusStyles[status] ?? statusStyles.cancelled;
   return (
     <span
@@ -200,7 +201,7 @@ function StatusBadge({ status }: { status: string }) {
         className={`size-1.5 rounded-full ${style.dot}`}
         aria-hidden="true"
       />
-      {statusLabels[status] ?? status}
+      {orderShippingStatusLabel(status, providerOrderId)}
     </span>
   );
 }
@@ -402,6 +403,7 @@ export function ShippingOperations({ initialQueue }: { initialQueue?: string } =
       .filter(
         (shipment) =>
           shipment.providerOrderId &&
+          !isExternalShipment(shipment.providerOrderId) &&
           shipment.cnoteNo &&
           ["processing", "shipped", "delivered"].includes(
             shipment.shippingStatus,
@@ -885,7 +887,7 @@ export function ShippingOperations({ initialQueue }: { initialQueue?: string } =
                         </p>
                       )}
                     </div>
-                    <StatusBadge status={shipment.shippingStatus} />
+                    <StatusBadge status={shipment.shippingStatus} providerOrderId={shipment.providerOrderId} />
                   </div>
                   <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-xs">
                     <div>
@@ -1076,7 +1078,7 @@ export function ShippingOperations({ initialQueue }: { initialQueue?: string } =
                         </p>
                       </TableCell>
                       <TableCell className="px-3 py-4 min-w-[200px]">
-                        <StatusBadge status={shipment.shippingStatus} />
+                        <StatusBadge status={shipment.shippingStatus} providerOrderId={shipment.providerOrderId} />
                         {shipment.providerOrderId && (
                           <div className="mt-2 text-xs leading-tight text-slate-500">
                             <p className="font-semibold text-slate-700 line-clamp-1">

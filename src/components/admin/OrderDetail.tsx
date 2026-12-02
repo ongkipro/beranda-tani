@@ -2,6 +2,8 @@ import { formatIdr } from "@/lib/format-idr";
 import { isVoidOrder } from "@/lib/order-lifecycle";
 import { acceptedShipmentId, isDispatchOutcomeUnknown } from "@/lib/payment-dispatch-policy";
 import { useConfirm } from "./useConfirm";
+import { explainShippingStatusChange } from "../../lib/order-status-change";
+import { isExternalShipment } from "../../lib/external-shipment";
 import { calculateCodCustomerTotal, calculateCodFeeBreakdown, paymentFeeIsSellers } from "@/lib/payment-fee-policy";
 import { TrafficSourceBadge } from "./TrafficSourceBadge";
 import { type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,7 +20,7 @@ import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { toast } from "sonner";
-import { SHIPPING_STATUS_LABELS } from "@/lib/shipping-status";
+import { orderShippingStatusLabel } from "@/lib/shipping-status";
 import { courierServiceLabel } from "@/lib/courier-names";
 import { DistrictCombobox, type DistrictOption } from "@/components/admin/DistrictCombobox";
 import { FilterSelect } from "@/components/admin/filter-bar";
@@ -138,6 +140,7 @@ type Order = {
   cnote_no: string | null;
   provider_order_id: string | null;
   provider_dispatch_error: string | null;
+  provider_dispatch_claimed_at?: string | null;
   dispatchEligible?: boolean;
   dispatchReason?: string | null;
   receiver_delivery_rate: number | null;
@@ -180,7 +183,6 @@ type ShippingRate = {
   estimated_days?: string;
 };
 
-const shippingLabels = SHIPPING_STATUS_LABELS;
 
 const shippingStatusBadges: Record<string, string> = {
   abandoned: "bg-rose-50 text-rose-900 border-rose-200",
@@ -831,6 +833,10 @@ export function OrderDetail({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  // Resi from outside Mengantar (OrderOnline "Upload Receipt Numbers", one order).
+  const [externalCourier, setExternalCourier] = useState("");
+  const [externalResi, setExternalResi] = useState("");
+  const [externalOpen, setExternalOpen] = useState(false);
   const [pushOpen, setPushOpen] = useState(false);
   const pushAccepted = useRef(false);
   const [notice, setNotice] = useState("");
@@ -949,7 +955,16 @@ export function OrderDetail({
   };
 
   const updateStatus = async (shippingStatus: string) => {
-    if (!order) return;
+    if (!order || shippingStatus === order.shipping_status) return;
+    // Say what the click changes, and what it does not, before it happens.
+    const explained = explainShippingStatusChange({
+      current: order.shipping_status,
+      target: shippingStatus,
+      paymentMethod: order.payment_method,
+      paymentStatus: order.payment_status,
+      providerOrderId: order.provider_order_id,
+    });
+    if (!(await confirm({ ...explained, cancelLabel: "Kembali" }))) return;
     const previous = order.shipping_status;
     setOrder({ ...order, shipping_status: shippingStatus });
     setSaving(true);
@@ -972,6 +987,45 @@ export function OrderDetail({
     } catch (reason) {
       setOrder((current) => (current ? { ...current, shipping_status: previous } : current));
       const msg = reason instanceof Error ? reason.message : "Status pengiriman gagal diperbarui.";
+      setNotice(msg);
+      toast.error(msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const recordExternalShipment = async () => {
+    if (!order) return;
+    const courier = externalCourier.trim();
+    const resi = externalResi.trim();
+    if (
+      !(await confirm({
+        title: `Catat resi ${resi.toUpperCase()} untuk ${order.order_number}?`,
+        description:
+          "Order berpindah ke Diproses dengan kurir dan resi ini, dan tidak bisa lagi di-push ke Mengantar. Status pembayaran tidak berubah, dan order tidak ditandai diterima.",
+        confirmLabel: "Ya, catat resi",
+        cancelLabel: "Kembali",
+        tone: "default",
+      }))
+    ) {
+      return;
+    }
+    setSaving(true);
+    setNotice("Menyimpan resi eksternal…");
+    try {
+      const response = await fetch(`/api/admin/orders/${encodeURIComponent(String(order.id))}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "record-external-shipment", courier_code: courier, cnote_no: resi }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.success) throw new Error(payload.error || "Resi gagal disimpan.");
+      setOrder((current) => (current ? { ...current, ...payload.data, provider_dispatch_error: null } : current));
+      setExternalOpen(false);
+      setNotice(payload.message || "Resi dicatat.");
+      toast.success(payload.message || "Resi dicatat.");
+    } catch (reason) {
+      const msg = reason instanceof Error ? reason.message : "Resi gagal disimpan.";
       setNotice(msg);
       toast.error(msg);
     } finally {
@@ -1279,6 +1333,14 @@ export function OrderDetail({
     shippingDataComplete &&
     !order.provider_order_id;
 
+  const externalShipment = isExternalShipment(order.provider_order_id);
+  // Mirrors externalShipmentRefusal on the server, which has the last word.
+  const externalShipmentAllowed =
+    !order.stock_restored_at &&
+    (order.shipping_status === "pending" || order.shipping_status === "processing") &&
+    (!order.provider_order_id || externalShipment) &&
+    !(order.provider_dispatch_claimed_at && !order.provider_order_id) &&
+    (order.payment_method === "cod" || ["paid", "settled", "success"].includes(String(order.payment_status)));
   const statusOptions =
     order.shipping_status === "pending"
       ? ["pending", "cancelled"]
@@ -1343,7 +1405,7 @@ export function OrderDetail({
               </Badge>
               <Badge variant="outline" className={`gap-1.5 text-xs font-medium ${shippingStatusBadges[order.shipping_status] || "bg-slate-100 text-slate-800"}`}>
                 <span className={`size-1.5 shrink-0 rounded-full ${shippingStatusDots[order.shipping_status] || "bg-slate-400"}`} aria-hidden="true" />
-                {shippingLabels[order.shipping_status] || order.shipping_status}
+                {orderShippingStatusLabel(order.shipping_status, order.provider_order_id)}
               </Badge>
               <Badge variant="outline" className={`gap-1.5 text-xs font-medium ${risk.style}`}>
                 <span className={`size-1.5 shrink-0 rounded-full ${risk.dot}`} aria-hidden="true" />
@@ -1399,7 +1461,7 @@ export function OrderDetail({
                   value={order.shipping_status}
                   onValueChange={(value) => void updateStatus(value)}
                   disabled={saving}
-                  options={statusOptions.map((value) => ({ value, label: shippingLabels[value] || value }))}
+                  options={statusOptions.map((value) => ({ value, label: orderShippingStatusLabel(value, order.provider_order_id) }))}
                 />
               </div>
             </div>
@@ -1655,6 +1717,60 @@ export function OrderDetail({
                   <p className="mt-0.5 font-normal leading-relaxed">{order.provider_dispatch_error}</p>
                 </div>
               ) : null}
+
+              {externalShipmentAllowed && (
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  {!externalOpen ? (
+                    <Button type="button" variant="outline" className="w-full" disabled={saving} onClick={() => setExternalOpen(true)}>
+                      {externalShipment ? "Ubah resi eksternal" : "Kirim di luar Mengantar? Catat resi"}
+                    </Button>
+                  ) : (
+                    <form
+                      className="space-y-2"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void recordExternalShipment();
+                      }}
+                    >
+                      <p className="text-xs text-slate-600">
+                        Untuk paket yang dikirim lewat kurir sendiri atau layanan lain. Status pembayaran tidak berubah.
+                      </p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <label className="space-y-1 text-xs font-medium text-slate-700">
+                          <span>Kurir</span>
+                          <Input
+                            value={externalCourier}
+                            onChange={(event) => setExternalCourier(event.target.value)}
+                            placeholder="J&T, SiCepat, Kurir toko"
+                            required
+                            minLength={2}
+                            maxLength={30}
+                            autoComplete="off"
+                          />
+                        </label>
+                        <label className="space-y-1 text-xs font-medium text-slate-700">
+                          <span>Nomor resi</span>
+                          <Input
+                            value={externalResi}
+                            onChange={(event) => setExternalResi(event.target.value)}
+                            placeholder="JT1234567890"
+                            required
+                            minLength={6}
+                            maxLength={40}
+                            pattern="[A-Za-z0-9][A-Za-z0-9_\\-]{5,39}"
+                            autoComplete="off"
+                            className="font-mono"
+                          />
+                        </label>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button type="submit" disabled={saving}>Simpan resi</Button>
+                        <Button type="button" variant="outline" disabled={saving} onClick={() => setExternalOpen(false)}>Batal</Button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
 
               {order.shipping_status === "pending" ? (
                 <div className="pt-2">

@@ -204,3 +204,12 @@ test("the product menu counts orders per product and leaves leads out", async ()
   // Five seeded rows, one of them a lead: four orders hold product 10001.
   assert.deepEqual(payload.product_options, [{ value: "10001", label: "Produk Uji", count: 4 }]);
 });
+
+test("each row carries its shipment id, so the row menu can offer a status change", async () => {
+  const { sqlite, d1 } = await seed();
+  sqlite.prepare("UPDATE orders SET provider_order_id = 'external:J&T', cnote_no = 'JT0000000001' WHERE customer_name = 'Siti Rahayu'").run();
+  const url = new URL("https://admin.preview.test/api/admin/orders?search=Siti");
+  const response = await listRoute({ url, request: new Request(url), locals: { runtimeEnv: { OMS_DB: d1 } } } as never);
+  const payload = (await response.json()) as { data: Array<{ provider_order_id: string | null }> };
+  assert.equal(payload.data[0].provider_order_id, "external:J&T");
+});

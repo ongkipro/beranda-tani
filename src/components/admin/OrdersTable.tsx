@@ -1,5 +1,7 @@
 import { formatIdr } from "@/lib/format-idr";
 import { useConfirm } from "./useConfirm";
+import { explainShippingStatusChange } from "../../lib/order-status-change";
+import { ResiImport } from "./ResiImport";
 import { paymentInstructionHint } from "../../lib/order-instruction-hint";
 import { TrafficSourceBadge } from "./TrafficSourceBadge";
 import { CrmActionGroup } from "./CrmActionGroup";
@@ -23,7 +25,7 @@ import {
 } from "./AdminDateRangeFilter";
 import { Button } from "../ui/button";
 import { ExportCsvButton } from "./ExportCsvButton";
-import { SHIPPING_STATUS_LABELS } from "@/lib/shipping-status";
+import { orderShippingStatusLabel, SHIPPING_STATUS_LABELS } from "@/lib/shipping-status";
 import { FilterBar, FilterField, FilterSelect, SearchInput, type FilterOption } from "./filter-bar";
 import { Checkbox } from "../ui/checkbox";
 import {
@@ -584,7 +586,7 @@ function OrderPaymentLine({ order, className = "" }: { order: OrderItem; classNa
 function deliveryStatus(order: OrderItem) {
   const payment = prepaidPaymentState(order);
   if (order.shippingStatus === "pending" && payment && !payment.paid) return { label: payment.label, tone: payment.text };
-  return { label: shippingLabels[order.shippingStatus] || order.shippingStatus, tone: "text-slate-900" };
+  return { label: orderShippingStatusLabel(order.shippingStatus, order.providerOrderId), tone: "text-slate-900" };
 }
 
 /** Where the order came from: traffic source and page, plain small text. */
@@ -823,6 +825,16 @@ export function OrdersTable({
     orderId: string,
     shippingStatus: string,
   ) => {
+    const target = orders.find((order) => order.id === orderId);
+    if (!target || target.shippingStatus === shippingStatus) return;
+    const explained = explainShippingStatusChange({
+      current: target.shippingStatus,
+      target: shippingStatus,
+      paymentMethod: target.paymentMethod,
+      paymentStatus: target.paymentStatus,
+      providerOrderId: target.providerOrderId,
+    });
+    if (!(await confirm({ ...explained, cancelLabel: "Kembali" }))) return;
     setUpdatingOrderId(orderId);
     setUpdateNotice("");
     try {
@@ -900,15 +912,17 @@ export function OrdersTable({
     const orderIds = [...selectedOrderIds];
     if (orderIds.length === 0 || !shippingLabels[shippingStatus]) return;
     // A bulk change is one click away from many orders; voiding ones cannot be undone.
-    const voids = shippingStatus === "cancelled" || shippingStatus === "returned";
+    // Same words as a single change, with the count in the title.
+    const explained = explainShippingStatusChange({
+      current: "",
+      target: shippingStatus,
+      paymentMethod: "",
+      paymentStatus: "",
+    });
     if (!(await confirm({
+      ...explained,
       title: `Ubah ${orderIds.length} pesanan ke ${shippingLabels[shippingStatus]}?`,
-      description: voids
-        ? "Pesanan jadi batal dan tidak bisa dikirim lagi. Langkah ini tidak dapat dibatalkan."
-        : "Status pengiriman pesanan terpilih akan diganti.",
-      confirmLabel: `Ubah ke ${shippingLabels[shippingStatus]}`,
       cancelLabel: "Kembali",
-      tone: voids ? "destructive" : "default",
     }))) return;
 
     const previousOrders = orders;
@@ -1441,6 +1455,7 @@ export function OrdersTable({
             <Button variant="outline" onClick={resetFilters} disabled={!hasFilters}>
               <RotateCcw aria-hidden="true" /> Reset
             </Button>
+            <ResiImport onApplied={() => setRequestVersion((current) => current + 1)} />
             <ExportCsvButton
               kind="orders"
               query={new URLSearchParams(

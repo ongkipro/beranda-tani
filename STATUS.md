@@ -1,9 +1,35 @@
 # STATUS — AdsBookCMS
 
-> Verified against disk: 2026-12-02 @ `9299c82` (beranda-tani install on 1.12.2, deployed; sections below retain their dated evidence). Previously: 2026-12-02 @ `d3e9d3c` (beranda-tani install on 1.12.1: leads kept 30 days; sections below retain their dated evidence). Previously: 2026-12-02 @ `3a448fd` (beranda-tani install on 1.12.0, deployed; sections below retain their dated evidence). Previously: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
+> Verified against disk: 2026-12-03 (beranda-tani admin workflows from the OrderOnline study; sections below retain their dated evidence). Previously: 2026-12-02 @ `9299c82` (beranda-tani install on 1.12.2, deployed; sections below retain their dated evidence). Previously: 2026-12-02 @ `d3e9d3c` (beranda-tani install on 1.12.1: leads kept 30 days; sections below retain their dated evidence). Previously: 2026-12-02 @ `3a448fd` (beranda-tani install on 1.12.0, deployed; sections below retain their dated evidence). Previously: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
 
 
 
+
+
+## 2026-12-03 — beranda-tani: order and product workflows from the OrderOnline study (install-only)
+
+Built after reading `~/Documents/work/research/orderonline-admin/` (Product List, Order List, Mark As, import/export).
+Each item copies an OrderOnline job, not its risks; where OrderOnline's behaviour was unproven the safer rule was chosen.
+
+- **Pesanan → filter Produk** (`product_id` on order_items → variants) and **Produk → Lihat pesanan**. Shared by the
+  list, chips, summary and CSV export. Selection is cleared on any scope change (OrderOnline kept hidden rows selected).
+- **Pesanan → Audit total COD** (read-only): each COD bill rebuilt from goods, discount, shipping and the 3% + 11%
+  fee. Production, 30 days: 947/947 match. Never claims money was collected; no settlement is recorded.
+- **Ubah status** names current → target and its consequence before saving: "Selesai" never means paid, "Batal"/"RTS"
+  are destructive and say a sent Meta Purchase is not withdrawn. Rules unchanged (`resolveAdminOrderTransition`).
+- **Resi dari luar Mengantar** (one order, and a CSV upload with per-row preview): `provider_order_id =
+  'external:<COURIER>'`, moves `pending` → `processing`, never paid or delivered. The marker blocks every Mengantar
+  push (claims need `provider_order_id IS NULL`), pickup scheduling, provider sync and the pickup/drop-off queues.
+  The CSV ignores any payment column and refuses duplicate orders or resi. Labelled "Diproses (kurir lain)".
+- **Produk → Export / Import** (one row per variant; export re-imports). Import only creates new products, as
+  Draft, with a minted catalogue id (`content_id` never changes); a taken slug or SKU is refused, never overwritten;
+  each product goes through the product form's own parser. Images are uploaded afterwards.
+- Also fixed: the order list API mapped `provider_order_id` on the client but never sent it, so the row menu never
+  offered a status change once a shipment existed.
+
+Verified: 1243 tests (1 skipped by design), check 0/0/0, tsc, docs:check, build; dev:local in a browser at 1366 and
+390 px: Lihat pesanan, product filter + selection reset, COD audit, status-change dialog and cancel, external resi
+(single + CSV: 1 written, 4 refused with reasons; D1 confirmed), product import (Draft, 2 variants, minted id).
 
 ## 2026-12-02 — beranda-tani: the pixel is shared with Berdu; tracking audit of the CMS leg
 
