@@ -2,6 +2,19 @@
 
 > Verified against disk: 2026-12-02 @ `d3e9d3c` (beranda-tani install on 1.12.1: leads kept 30 days; sections below retain their dated evidence). Previously: 2026-12-02 @ `3a448fd` (beranda-tani install on 1.12.0, deployed; sections below retain their dated evidence). Previously: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
 
+
+## 2026-12-02 — beranda-tani deployed on 1.12.1 (Singapore)
+
+- `6538c66` (product `d3e9d3c`, PR #202) deployed to petanisejahtera.com, Worker version `2088b24f`. Before deploy:
+  `npm test` 1219/1220 (1 skipped by design), check 0/0/0, docs:check ok, preflight passed, and the built
+  `dist/server/wrangler.json` carried `placement.region = aws:ap-southeast-1` and the `7 * * * *` cron.
+- Singapore, measured live: `/`, `/produk`, `/produk/bensu`, `/bensu-jagung`, `/thanks` answered 200 with
+  `cf-placement: local-SIN` and a `-SIN` ray; `/admin` 302 to `/hello`; petanisawit.com 301 to the canonical host.
+  D1 `beranda-tani-d1` runs in APAC beside it. Pixel smoke (beacons aborted): PageView and ViewContent browser
+  `eid` equal to their CAPI `event_id`, no page error.
+- Leads are now kept 30 days. The 187 leads on the store (oldest 2026-11-18) stay until 30 days after capture;
+  leads purged before this deploy do not return. Expired gateway payments left as they are (owner).
+
 ## 2026-12-02 — 1.12.1: leads kept 30 days
 
 Unpaid `abandoned` leads are now deleted 30 days after capture instead of 14 (ADR-035 amended, Paduka). Only
