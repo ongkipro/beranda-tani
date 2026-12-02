@@ -1,6 +1,12 @@
 # STATUS — AdsBookCMS
 
-> Verified against disk: 2026-12-02 @ `3a448fd` (beranda-tani install on 1.12.0, deployed; sections below retain their dated evidence). Previously: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
+> Verified against disk: 2026-12-02 @ `d3e9d3c` (beranda-tani install on 1.12.1: leads kept 30 days; sections below retain their dated evidence). Previously: 2026-12-02 @ `3a448fd` (beranda-tani install on 1.12.0, deployed; sections below retain their dated evidence). Previously: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
+
+## 2026-12-02 — 1.12.1: leads kept 30 days
+
+Unpaid `abandoned` leads are now deleted 30 days after capture instead of 14 (ADR-035 amended, Paduka). Only
+beranda-tani is rolled; the other installs keep 14 days until they take 1.12.1. Expired gateway payments are
+left as they are by the owner's decision.
 
 ## 2026-12-02 — interpretation correction (install branch; not deployed)
 
@@ -27,6 +33,8 @@ Fulfilment is operator-released. Missing dispatch IDs or tracking numbers in the
   judge campaigns on backend orders per `utm_campaign`, not on Ads Manager Purchase/ROAS.
 - **Also found (not code):** 30 days with 0 confirmed, dispatched or resi'd orders in the CMS; 0 of 59
   AutoLaris QRIS/VA payments paid (all expired or failed). Audit details: product BUILD-LOG Entry 275.
+||||||| 5ceef10
+> Verified against disk: 2026-11-10 @ `745de51` (ten installs run 1.10.0; product `main` also has #190, not yet deployed; klikinaja and skincarebpom are not on this machine). Previously: 2026-11-02 @ `f333530` (installs ran 1.9.2; fleet registry in `docs/FLEET.md`; the sections below retain their dated evidence)
 
 ## 2026-11-10 — after the rollout
 

@@ -8,7 +8,8 @@ export type CmsVersionInfo = {
 };
 
 export const CMS_VERSION: CmsVersionInfo = {
-  version: "1.12.0",
+  version: "1.12.1",
+  // 1.12.1: abandoned leads (pesanan tertinggal) are kept 30 days instead of 14 (ADR-035 amended), and the list page says so. Meta dataset comparison uses the same seven-day window on both sides and calls a gap a mismatch to check, not a foreign sender; an expired, failed or paid instruction shows no QR, account or provider link (#201). No migration.
   // 1.12.0: Meta's own count of server events on the pixel beside this store's (Dataset Quality API): "Kualitas sinyal" tab on the Meta page, health signal and webhook alert meta-dataset (foreign-sender) for a second sender on the pixel; Graph API v27.0; the example CAPI payload matches what is sent. No migration.
   // 1.11.0: a variant can be hidden from the storefront without deleting it ("Tampil di toko" in the product form; migration 0080): absent from pages, forms, feeds and the Headless catalogue, refused at checkout, kept on its orders. A variant already on an order shows "Dipakai order" instead of a Hapus button the save would refuse.
   // 1.10.0: the COD Purchase is enqueued by the server at checkout and by an hourly sweep (ADR-036); a CS-converted lead is reported with the identity stored at capture; health signal meta-purchase-coverage with webhook alert; Analitik "Purchase ke Meta"; "Transfer belum dikonfirmasi" in Action needed; leads kept 14 days and never deletable by hand (ADR-035); "Kirim ulang event gagal" on the Meta page; Meta and Google ad requests time out; no PageView post without a Pixel; /thanks requests fbevents in parallel. No migration.
