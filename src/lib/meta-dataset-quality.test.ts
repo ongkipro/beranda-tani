@@ -181,3 +181,24 @@ test("the health signal is red only for a foreign sender, amber when Meta cannot
   assert.equal(none.reason, "meta-not-configured");
   assert.equal(classifyMetaDataset(null, NOW).reason, "unreadable");
 });
+
+
+test("a successful HTTP response without a quality dataset is unavailable, not an empty dataset", async () => {
+  for (const body of [null, {}, { web: "bad" }, { error: { message: "refused" }, web: [] }]) {
+    const result = await fetchMetaDatasetQuality("12345", TOKEN, fakeFetch(200, body));
+    assert.equal(result.ok, false);
+  }
+  const empty = await fetchMetaDatasetQuality("12345", TOKEN, fakeFetch(200, { web: [] }));
+  assert.equal(empty.ok, true);
+});
+
+test("store counts use the documented seven-day window and distinguish SQLite's text-date trap", async () => {
+  assert.equal(STORE_SENT_WINDOW_DAYS, 7);
+  const database = outboxDatabase([
+    ["Purchase", "sent", daysAgo(6)],
+    ["Purchase", "sent", daysAgo(8)],
+    ["Purchase", "sent", "2026-11-25T01:00:00.000Z"],
+    ["Purchase", "sent", "2026-11-25T13:00:00.000Z"],
+  ]);
+  assert.deepEqual(await readStoreSentCounts(database, NOW), { Purchase: 2 });
+});
