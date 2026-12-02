@@ -8,7 +8,8 @@ export type CmsVersionInfo = {
 };
 
 export const CMS_VERSION: CmsVersionInfo = {
-  version: "1.11.0",
+  version: "1.12.0",
+  // 1.12.0: Meta's own count of server events on the pixel beside this store's (Dataset Quality API): "Kualitas sinyal" tab on the Meta page, health signal and webhook alert meta-dataset (foreign-sender) for a second sender on the pixel; Graph API v27.0; the example CAPI payload matches what is sent. No migration.
   // 1.11.0: a variant can be hidden from the storefront without deleting it ("Tampil di toko" in the product form; migration 0080): absent from pages, forms, feeds and the Headless catalogue, refused at checkout, kept on its orders. A variant already on an order shows "Dipakai order" instead of a Hapus button the save would refuse.
   // 1.10.0: the COD Purchase is enqueued by the server at checkout and by an hourly sweep (ADR-036); a CS-converted lead is reported with the identity stored at capture; health signal meta-purchase-coverage with webhook alert; Analitik "Purchase ke Meta"; "Transfer belum dikonfirmasi" in Action needed; leads kept 14 days and never deletable by hand (ADR-035); "Kirim ulang event gagal" on the Meta page; Meta and Google ad requests time out; no PageView post without a Pixel; /thanks requests fbevents in parallel. No migration.
   // 1.9.2: with the orange accent, a filled checkout field is neutral grey again (--sf-surface-alt, not the accent tint) and the field being typed in has an ink frame (--sf-focus-frame) with the accent only in its ring, so it cannot be mistaken for the red error frame. No migration.
@@ -63,5 +64,5 @@ export const CMS_VERSION: CmsVersionInfo = {
   releaseTag: "2026.11-signal",
   coreEngine: "Astro 7 SSR + Cloudflare Workers",
   schemaVersion: 81,
-  lastUpdated: "2026-11-13",
+  lastUpdated: "2026-12-02",
 };
