@@ -9015,3 +9015,32 @@ nothing). An active product needs one shown variant.
   URL answered `x-edge-cache: HIT`, age 234 s. After expiry it answered `MISS` without the account. A deploy check
   of public HTML uses the plain URL and reads `x-edge-cache`: a `HIT` older than the deploy is the old page, not proof.
 - PR #199, CI Verify green, merged.
+
+### Entry 275: A second sender on the pixel, and a panel that would have shown it (2026-12-02, Paduka: "analisa project ... fokusnya di meta ads ... riset base on algoritma terbaru ... review dan sempurnakan")
+
+Read-only audit of beranda-tani (petanisejahtera.com, 1.11.0). The store's own leg is sound: one Pixel id and one
+`fbq('init')`, every browser `eid` equal to its `/api/meta-event` `event_id`, `content_ids` the five-digit catalogue
+id, `_fbp`/`_fbc`/`adsbook_click_ids` on first load; 81,424 outbox rows in 30 days all `sent` on the first attempt;
+every COD `INV-` order since 2026-11-05 has its Purchase (the 41 misses are 2026-11-02..04, before ADR-036, and
+past the sweep window). Meta's Dataset Quality API on the same pixel (v27.0, the stored token, never printed)
+counted 5,743 server Purchases in a week against the store's 246, with phone and external_id on 4%, and Purchase
+EMQ down from 7.0 to 6.1: another sender on the pixel, outside the fleet (every storefront has its own pixel).
+The token has only `read_ads_dataset_quality`, so naming the source is the owner's step in Events Manager.
+
+What ships, so it cannot stay invisible for three weeks again:
+
+- `src/lib/meta-dataset-quality.ts`: Dataset Quality read, outbox counts over 14 days (Meta's `total_events`
+  matched the store's 14-day count for the three events no one else sent, so the wider store window can only
+  under-report), comparison per event, foreign at > 1.5× + 50. The token never leaves for anywhere but Meta.
+- `meta-dataset` health signal and webhook alert (`foreign-sender`, `dataset-unreadable` as unknown).
+- `/admin/ads/meta` → **Kualitas sinyal** tab: Meta's count vs the store's, EMQ, `event_id`, phone/external_id,
+  Meta's diagnostics; `GET /api/admin/ads?view=signal`. The Inspeksi sinyal example payload now matches what
+  `sendMetaCapiEvent` sends (`order_id`, `INV-`, raw fbp/fbc) instead of `transaction_id`/`ORD-`.
+- Graph API v26.0 → v27.0 after reading both v27.0 changelogs (nothing touches `/events`, AdsPixel or
+  `dataset_quality`).
+
+Also found, not code: in 30 days beranda-tani recorded 0 confirmed, dispatched or resi'd orders (fulfilment runs
+outside the CMS, so a delivered-COD signal is impossible there today), and 0 of 59 AutoLaris QRIS/VA payments
+were paid (all expired or failed; buyers from COD-disabled provinces). Research notes with sources (Andromeda,
+GEM, GenRecs; link-click attribution in Ads Manager from 2026-11-05; on-device measurement from 2026-11-12):
+`~/Documents/work/research/beranda-tani-meta-ads-2026-12-02.md`, outside the repo.
