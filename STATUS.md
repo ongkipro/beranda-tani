@@ -27,6 +27,11 @@ Each item copies an OrderOnline job, not its risks; where OrderOnline's behaviou
 - Also fixed: the order list API mapped `provider_order_id` on the client but never sent it, so the row menu never
   offered a status change once a shipment existed.
 
+UI follow-up (same day): both CSV imports share `CsvImportDialog` (shadcn Dialog, labelled file input, template as
+`buttonVariants`, result column pinned right so a phone sees each verdict); the external resi form is a shadcn
+Dialog (`ExternalShipmentDialog`, labels bound to inputs, current resi prefilled); the COD audit uses the order list's
+KPI tiles, Skeleton while loading and a pinned result column.
+
 Verified: 1243 tests (1 skipped by design), check 0/0/0, tsc, docs:check, build; dev:local in a browser at 1366 and
 390 px: Lihat pesanan, product filter + selection reset, COD audit, status-change dialog and cancel, external resi
 (single + CSV: 1 written, 4 refused with reasons; D1 confirmed), product import (Draft, 2 variants, minted id).

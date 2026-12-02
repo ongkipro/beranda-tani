@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, ListFilter, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AdminDateRangeFilter, type AdminDateSelection } from "./AdminDateRangeFilter";
 import { FilterBar, FilterField, FilterSelect } from "./filter-bar";
@@ -46,6 +47,27 @@ const VERDICT_LABEL: Record<Line["verdict"], string> = {
   "fee-mismatch": "Biaya COD beda",
   "no-items": "Tanpa item",
 };
+
+/** The order list's KPI tile, so the two pages read alike (DESIGN-SYSTEM §7.1). */
+function Kpi({
+  label,
+  value,
+  hint,
+  alwaysShowHint = false,
+}: {
+  label: string;
+  value: string;
+  hint: ReactNode;
+  alwaysShowHint?: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+      <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-slate-950">{value}</p>
+      <p className={`mt-1 text-xs text-slate-500 ${alwaysShowHint ? "" : "hidden sm:block"}`}>{hint}</p>
+    </div>
+  );
+}
 
 /**
  * Audit total COD. Read-only: rebuilds each COD bill from goods, shipping and
@@ -122,50 +144,33 @@ export function CodAudit() {
         </p>
       )}
 
-      {summary && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Card>
-            <CardHeader>
-              <CardDescription>Order COD</CardDescription>
-              <CardTitle className="text-2xl">{summary.orders.toLocaleString("id-ID")}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-slate-600">
-              {summary.mismatched === 0 ? (
+      {loading && !summary ? (
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4" aria-hidden="true">
+          {[0, 1, 2, 3].map((key) => (
+            <Skeleton key={key} className="h-24 rounded-xl" />
+          ))}
+        </div>
+      ) : summary ? (
+        <section className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4" aria-label="Ringkasan audit COD">
+          <Kpi
+            label="Order COD"
+            value={summary.orders.toLocaleString("id-ID")}
+            hint={
+              summary.mismatched === 0 ? (
                 <span className="inline-flex items-center gap-1 text-emerald-700">
                   <CheckCircle2 className="size-3.5" aria-hidden="true" /> Semua total cocok
                 </span>
               ) : (
                 <span className="text-rose-700">{summary.mismatched.toLocaleString("id-ID")} total beda</span>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardDescription>Ditagih ke pembeli</CardDescription>
-              <CardTitle className="text-2xl">{idr(summary.billed)}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-slate-600">
-              Barang {idr(summary.goods)} · ongkir {idr(summary.shipping)}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardDescription>Biaya COD + PPN</CardDescription>
-              <CardTitle className="text-2xl">{idr(summary.codFees)}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-slate-600">Ikut ditagih bila ditanggung pembeli</CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardDescription>Tagihan order terkirim</CardDescription>
-              <CardTitle className="text-2xl">{idr(summary.billedDelivered)}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-slate-600">
-              Batal/retur {idr(summary.billedVoid)}
-            </CardContent>
-          </Card>
-        </div>
-      )}
+              )
+            }
+            alwaysShowHint
+          />
+          <Kpi label="Ditagih ke pembeli" value={idr(summary.billed)} hint={`Barang ${idr(summary.goods)} · ongkir ${idr(summary.shipping)}`} />
+          <Kpi label="Biaya COD + PPN" value={idr(summary.codFees)} hint="Ikut ditagih bila ditanggung pembeli" />
+          <Kpi label="Tagihan order terkirim" value={idr(summary.billedDelivered)} hint={`Batal/retur ${idr(summary.billedVoid)}`} />
+        </section>
+      ) : null}
 
       <p className="text-xs text-slate-500">
         {period ? `Periode ${period.start} s/d ${period.end} (WIB). ` : ""}
@@ -179,7 +184,11 @@ export function CodAudit() {
         </CardHeader>
         <CardContent className="overflow-x-auto">
           {loading ? (
-            <p className="text-sm text-slate-500" role="status">Memuat…</p>
+            <div className="space-y-2" role="status" aria-label="Memuat audit COD">
+              {[0, 1, 2].map((key) => (
+                <Skeleton key={key} className="h-10" />
+              ))}
+            </div>
           ) : lines.length === 0 ? (
             <p className="text-sm text-slate-600">
               {only === "mismatch" ? "Tidak ada order dengan total beda pada periode ini." : "Tidak ada order COD pada periode ini."}
@@ -194,7 +203,7 @@ export function CodAudit() {
                   <TableHead className="text-right">Biaya COD</TableHead>
                   <TableHead className="text-right">Seharusnya</TableHead>
                   <TableHead className="text-right">Tersimpan</TableHead>
-                  <TableHead>Hasil</TableHead>
+                  <TableHead className="sticky right-0 z-10 bg-slate-50">Hasil</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -214,7 +223,7 @@ export function CodAudit() {
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{idr(line.expectedTotal)}</TableCell>
                     <TableCell className="text-right tabular-nums">{idr(line.storedTotal)}</TableCell>
-                    <TableCell>
+                    <TableCell className="sticky right-0 z-10 bg-white">
                       <Badge variant={line.verdict === "match" ? "secondary" : "destructive"}>{VERDICT_LABEL[line.verdict]}</Badge>
                       {line.difference !== 0 && (
                         <span className="block text-xs text-slate-500">selisih {idr(line.difference)}</span>

@@ -4,6 +4,7 @@ import { acceptedShipmentId, isDispatchOutcomeUnknown } from "@/lib/payment-disp
 import { useConfirm } from "./useConfirm";
 import { explainShippingStatusChange } from "../../lib/order-status-change";
 import { isExternalShipment } from "../../lib/external-shipment";
+import { ExternalShipmentDialog } from "./ExternalShipmentDialog";
 import { calculateCodCustomerTotal, calculateCodFeeBreakdown, paymentFeeIsSellers } from "@/lib/payment-fee-policy";
 import { TrafficSourceBadge } from "./TrafficSourceBadge";
 import { type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -833,10 +834,6 @@ export function OrderDetail({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  // Resi from outside Mengantar (OrderOnline "Upload Receipt Numbers", one order).
-  const [externalCourier, setExternalCourier] = useState("");
-  const [externalResi, setExternalResi] = useState("");
-  const [externalOpen, setExternalOpen] = useState(false);
   const [pushOpen, setPushOpen] = useState(false);
   const pushAccepted = useRef(false);
   const [notice, setNotice] = useState("");
@@ -994,24 +991,10 @@ export function OrderDetail({
     }
   };
 
-  const recordExternalShipment = async () => {
-    if (!order) return;
-    const courier = externalCourier.trim();
-    const resi = externalResi.trim();
-    if (
-      !(await confirm({
-        title: `Catat resi ${resi.toUpperCase()} untuk ${order.order_number}?`,
-        description:
-          "Order berpindah ke Diproses dengan kurir dan resi ini, dan tidak bisa lagi di-push ke Mengantar. Status pembayaran tidak berubah, dan order tidak ditandai diterima.",
-        confirmLabel: "Ya, catat resi",
-        cancelLabel: "Kembali",
-        tone: "default",
-      }))
-    ) {
-      return;
-    }
+  const recordExternalShipment = async (courier: string, resi: string): Promise<boolean> => {
+    if (!order) return false;
     setSaving(true);
-    setNotice("Menyimpan resi eksternal…");
+    setNotice("Menyimpan resi kurir lain…");
     try {
       const response = await fetch(`/api/admin/orders/${encodeURIComponent(String(order.id))}`, {
         method: "PATCH",
@@ -1021,13 +1004,14 @@ export function OrderDetail({
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.success) throw new Error(payload.error || "Resi gagal disimpan.");
       setOrder((current) => (current ? { ...current, ...payload.data, provider_dispatch_error: null } : current));
-      setExternalOpen(false);
       setNotice(payload.message || "Resi dicatat.");
       toast.success(payload.message || "Resi dicatat.");
+      return true;
     } catch (reason) {
       const msg = reason instanceof Error ? reason.message : "Resi gagal disimpan.";
       setNotice(msg);
       toast.error(msg);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -1719,57 +1703,14 @@ export function OrderDetail({
               ) : null}
 
               {externalShipmentAllowed && (
-                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                  {!externalOpen ? (
-                    <Button type="button" variant="outline" className="w-full" disabled={saving} onClick={() => setExternalOpen(true)}>
-                      {externalShipment ? "Ubah resi eksternal" : "Kirim di luar Mengantar? Catat resi"}
-                    </Button>
-                  ) : (
-                    <form
-                      className="space-y-2"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void recordExternalShipment();
-                      }}
-                    >
-                      <p className="text-xs text-slate-600">
-                        Untuk paket yang dikirim lewat kurir sendiri atau layanan lain. Status pembayaran tidak berubah.
-                      </p>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <label className="space-y-1 text-xs font-medium text-slate-700">
-                          <span>Kurir</span>
-                          <Input
-                            value={externalCourier}
-                            onChange={(event) => setExternalCourier(event.target.value)}
-                            placeholder="J&T, SiCepat, Kurir toko"
-                            required
-                            minLength={2}
-                            maxLength={30}
-                            autoComplete="off"
-                          />
-                        </label>
-                        <label className="space-y-1 text-xs font-medium text-slate-700">
-                          <span>Nomor resi</span>
-                          <Input
-                            value={externalResi}
-                            onChange={(event) => setExternalResi(event.target.value)}
-                            placeholder="JT1234567890"
-                            required
-                            minLength={6}
-                            maxLength={40}
-                            pattern="[A-Za-z0-9][A-Za-z0-9_\\-]{5,39}"
-                            autoComplete="off"
-                            className="font-mono"
-                          />
-                        </label>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button type="submit" disabled={saving}>Simpan resi</Button>
-                        <Button type="button" variant="outline" disabled={saving} onClick={() => setExternalOpen(false)}>Batal</Button>
-                      </div>
-                    </form>
-                  )}
-                </div>
+                <ExternalShipmentDialog
+                  orderNumber={order.order_number}
+                  hasExternal={externalShipment}
+                  initialCourier={externalShipment ? order.courier_code || "" : ""}
+                  initialResi={externalShipment ? order.cnote_no || "" : ""}
+                  disabled={saving}
+                  onSubmit={recordExternalShipment}
+                />
               )}
 
               {order.shipping_status === "pending" ? (
