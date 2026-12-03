@@ -47,6 +47,14 @@ switch that ignores the agreed amount, each fail a test. check 0/0/0, tsc, docs:
 an agreed 65.000 created a 65.000 instruction; "Ubah nilai transfer" 74.000 → 70.000; Process message reads right for
 COD; Finish stays disabled until a resi, then carries courier, resi and the SiCepat tracking link.
 
+Fixes after the owner reported "Status CS filter belum fungsi" (same day): the list fetch never listed `csFilter`
+among its effect dependencies, so choosing a Status CS changed the label and not the rows (the URL path worked,
+which is why the route test passed). A test now fails when any `OrderListFilters` field is missing from that
+dependency list. Every row and bulk action was then clicked through: the row menu no longer offers "Menunggu
+konfirmasi" once a shipment exists, and the bulk status menu offers only targets every selected order can take
+(Batal for waiting orders, shipping statuses only when all have a shipment); the server refused those before and
+still judges each order. The Buat order preview reads the store's COD fee bearer instead of assuming the buyer.
+
 Verified: 1257 tests (1 skipped by design; mutations dropping the cancelled-order guard and the stale-total guard
 each fail a test), check 0/0/0, tsc, docs:check; dev:local browser at 1366 and 390 px: INV-10008 marked processed
 with shipping still "Menunggu konfirmasi"; nilai COD 89.898 → 85.000 (discount 4.740, fee 2.468 + 272, audit 5/5

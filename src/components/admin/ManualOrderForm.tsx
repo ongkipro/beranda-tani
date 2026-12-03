@@ -28,7 +28,16 @@ const newToken = () => `mo${crypto.randomUUID().replace(/-/g, "")}`;
  * total beside them. The server prices everything again on save; this form
  * only previews. One error at a time, focused, named by its field.
  */
-export function ManualOrderForm({ products, banks }: { products: ManualOrderProduct[]; banks: ManualOrderBank[] }) {
+export function ManualOrderForm({
+  products,
+  banks,
+  codFeeBearer = "buyer",
+}: {
+  products: ManualOrderProduct[];
+  banks: ManualOrderBank[];
+  /** The store's own setting, so the preview bills the COD fee as the server will. */
+  codFeeBearer?: "buyer" | "seller";
+}) {
   const [token, setToken] = useState(newToken);
   const [form, setForm] = useState({
     name: "",
@@ -104,9 +113,8 @@ export function ManualOrderForm({ products, banks }: { products: ManualOrderProd
 
   const goods = chosen ? chosen.variant.price * form.quantity : 0;
   const shipping = rate?.shipping_cost ?? 0;
-  // A preview of what checkout would bill; the server decides. lazy: assumes
-  // the store's COD fee is borne by the buyer (every order on this store so far).
-  const computed = chosen && rate ? (form.payment === "cod" ? calculateCodCustomerTotal(goods + shipping, "buyer") : goods + shipping) : 0;
+  // A preview of what checkout would bill; the server decides.
+  const computed = chosen && rate ? (form.payment === "cod" ? calculateCodCustomerTotal(goods + shipping, codFeeBearer) : goods + shipping) : 0;
   const agreedValue = Number(form.agreed.replace(/\D/g, "")) || 0;
   const discount = agreedValue && computed && agreedValue < computed ? computed - agreedValue : 0;
   const agreedInvalid = Boolean(agreedValue) && Boolean(computed) && (agreedValue > computed || discount > goods);
@@ -409,7 +417,7 @@ export function ManualOrderForm({ products, banks }: { products: ManualOrderProd
           <dl className="space-y-1.5">
             <div className="flex justify-between gap-3"><dt className="text-slate-600">Produk</dt><dd className="tabular-nums">{goods ? formatIdr(goods) : "—"}</dd></div>
             <div className="flex justify-between gap-3"><dt className="text-slate-600">Ongkir</dt><dd className="tabular-nums">{rate ? formatIdr(shipping) : "—"}</dd></div>
-            {form.payment === "cod" && computed > 0 && (
+            {form.payment === "cod" && computed - goods - shipping > 0 && (
               <div className="flex justify-between gap-3"><dt className="text-slate-600">Biaya COD + PPN</dt><dd className="tabular-nums">{formatIdr(computed - goods - shipping)}</dd></div>
             )}
             {discount > 0 && !agreedInvalid && (

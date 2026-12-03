@@ -364,7 +364,9 @@ function OrderActionMenu({
             <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
               Update Status Ekspedisi
             </DropdownMenuLabel>
-            {Object.entries(shippingLabels).map(([value, label]) => {
+            {/* Back to waiting is refused once a shipment exists
+                (resolveAdminOrderTransition); never offer it. */}
+            {Object.entries(shippingLabels).filter(([value]) => value !== "pending" || order.shippingStatus === "pending").map(([value, label]) => {
               const isCurrent = order.shippingStatus === value;
               return (
                 <DropdownMenuItem
@@ -811,6 +813,7 @@ export function OrdersTable({
     sourceFilter,
     sourceSlugFilter,
     productFilter,
+    csFilter,
   ]);
 
   // A bulk action must never reach rows the operator can no longer see. The
@@ -1236,6 +1239,16 @@ export function OrdersTable({
   const selectedDispatchIds = visibleDispatchableIds.filter((orderId) =>
     selectedOrderIds.includes(orderId),
   );
+  // The bulk status menu offers only a target every selected order can take
+  // (resolveAdminOrderTransition): back to waiting never; a shipping status
+  // only when every selected order already has a shipment. Cancel is always
+  // offered. The server still judges each order.
+  const selectedOrders = orders.filter((order) => selectedOrderIds.includes(order.id));
+  const bulkStatusOptions = Object.entries(shippingLabels).filter(([value]) => {
+    if (value === "pending") return false;
+    if (value === "cancelled") return true;
+    return selectedOrders.length > 0 && selectedOrders.every((order) => Boolean(order.providerOrderId));
+  });
   const allVisibleSelected =
     visibleOrderIds.length > 0 &&
     visibleOrderIds.every((orderId) => selectedOrderIds.includes(orderId));
@@ -1397,7 +1410,7 @@ export function OrdersTable({
                 <SelectValue placeholder="Ubah status ke…" />
               </SelectTrigger>
               <SelectContent>
-                {Object.entries(shippingLabels).map(([value, label]) => (
+                {bulkStatusOptions.map(([value, label]) => (
                   <SelectItem key={value} value={value}>
                     {label}
                   </SelectItem>

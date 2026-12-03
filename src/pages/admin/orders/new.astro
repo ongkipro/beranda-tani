@@ -4,6 +4,7 @@ import AdminPageHeader from '../../../components/admin/AdminPageHeader.astro';
 import { ManualOrderForm, type ManualOrderProduct, type ManualOrderBank } from '../../../components/admin/ManualOrderForm';
 import { getRuntimeEnv } from '../../../lib/env';
 import { paymentBrandLabel } from '../../../lib/payment-brand';
+import { normalizePaymentFeeBearer } from '../../../lib/payment-fee-policy';
 
 export const prerender = false;
 
@@ -11,10 +12,11 @@ export const prerender = false;
 // same active rows checkout sells (an inactive product or variant is absent).
 let products: ManualOrderProduct[] = [];
 let banks: ManualOrderBank[] = [];
+let codFeeBearer: 'buyer' | 'seller' = 'buyer';
 const database = getRuntimeEnv(Astro.locals)?.OMS_DB as D1Database | undefined;
 if (database) {
   try {
-    const [variantRows, bankRows] = await database.batch([
+    const [variantRows, bankRows, storeRows] = await database.batch([
       database.prepare(
         `SELECT p.id AS product_id, p.title AS product_title, pv.id AS variant_id, pv.title AS variant_title, pv.price
            FROM product_variants pv INNER JOIN products p ON p.id = pv.product_id
@@ -25,7 +27,9 @@ if (database) {
         `SELECT id, bank_code, account_holder, account_number FROM seller_bank_accounts
           WHERE is_active = 1 ORDER BY id`,
       ),
+      database.prepare('SELECT cod_fee_bearer FROM stores ORDER BY id LIMIT 1'),
     ]);
+    codFeeBearer = normalizePaymentFeeBearer((storeRows.results?.[0] as { cod_fee_bearer?: string } | undefined)?.cod_fee_bearer);
     const byProduct = new Map<number, ManualOrderProduct>();
     for (const row of (variantRows.results ?? []) as Array<Record<string, unknown>>) {
       const id = Number(row.product_id);
@@ -52,6 +56,6 @@ if (database) {
       backHref="/admin/orders"
       backLabel="Pesanan"
     />
-    <ManualOrderForm products={products} banks={banks} client:load />
+    <ManualOrderForm products={products} banks={banks} codFeeBearer={codFeeBearer} client:load />
   </div>
 </AdminLayout>

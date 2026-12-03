@@ -238,3 +238,14 @@ test("Tandai sebagai Complete in bulk leaves shipping alone, and the list filter
   // A cancelled order reads Cancel without anyone marking it.
   assert.deepEqual((await firstRows(d1, "?cs_status=cancelled")).map((row) => row.customer_name), ["Rina Wati"]);
 });
+
+test("every list filter the island holds refetches when it changes (Status CS did not)", () => {
+  const source = readFileSync(new URL("../components/admin/OrdersTable.tsx", import.meta.url), "utf8");
+  // The island names the search box `searchTerm`.
+  const filters = Object.keys(initialOrderListFilters(new URLSearchParams())).map((name) => (name === "search" ? "searchTerm" : name));
+  // The fetch effect is the one that calls orderListQuery with `page`.
+  const effect = source.slice(source.indexOf("const query = orderListQuery("));
+  const deps = effect.slice(effect.indexOf("}, ["), effect.indexOf("]);") + 1);
+  const missing = filters.filter((name) => !new RegExp(`\\b${name}\\b`).test(deps));
+  assert.deepEqual(missing, [], "each filter in OrderListFilters must be a dependency of the list fetch");
+});

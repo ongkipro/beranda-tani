@@ -172,7 +172,7 @@ The [Modules](#modules) section is the same book read from the other side.
 | `/admin/orders/[invoice]` | GET | admin session | owner, admin, customer_service | `src/pages/admin/orders/[invoice].astro` | — | — | — |
 | `/admin/orders/abandoned` | GET | admin session | owner, admin, customer_service | `src/pages/admin/orders/abandoned.astro` | `order-persistence` | `order_items` `order_number_counters` `orders` `payment_transactions` `product_variants` `products` `seller_bank_accounts` `stores` | `order-persistence.test.ts` |
 | `/admin/orders/cod-audit` | GET | admin session | owner, admin, customer_service | `src/pages/admin/orders/cod-audit.astro` | — | — | — |
-| `/admin/orders/new` | GET | admin session | owner, admin, customer_service | `src/pages/admin/orders/new.astro` | `env` `payment-brand` | `product_variants` `products` `seller_bank_accounts` | `env.test.ts` `payment-brand.test.ts` |
+| `/admin/orders/new` | GET | admin session | owner, admin, customer_service | `src/pages/admin/orders/new.astro` | `env` `payment-brand` `payment-fee-policy` | `product_variants` `products` `seller_bank_accounts` `stores` | `env.test.ts` `payment-brand.test.ts` `payment-fee-policy.test.ts` |
 | `/admin/payments` | GET | admin session | owner, admin | `src/pages/admin/payments.astro` | `autolaris-client` `payment-fee-policy` | — | `autolaris-client.test.ts` `payment-fee-policy.test.ts` |
 | `/admin/products` | GET | admin session | owner, admin, advertiser | `src/pages/admin/products.astro` | `env` | `product_variants` `products` | `env.test.ts` |
 | `/admin/products/edit` | GET | admin session | owner, admin, advertiser | `src/pages/admin/products/edit.astro` | — | — | — |
@@ -357,7 +357,7 @@ is either transitive (imported by another lib) or dead, and only reading tells w
 | `payment-brand` | 6 | — | ✓ | `/payment` `/thanks` `/api/payment-methods` `/admin/orders/new` |
 | `payment-dispatch-policy` | 10 | — | ✓ | `/api/admin/orders` `/api/admin/orders/[id]` `/api/admin/shipping` |
 | `payment-display` | 9 | — | ✓ | `/payment` `/thanks` |
-| `payment-fee-policy` | 14 | — | ✓ | `/api/payment-methods` `/admin/payments` `/api/admin/orders/[id]` |
+| `payment-fee-policy` | 14 | — | ✓ | `/api/payment-methods` `/admin/orders/new` `/admin/payments` `/api/admin/orders/[id]` |
 | `payment-switch` | 10 | `order_items` `orders` `seller_bank_accounts` `stores` `warehouses` | ✓ | `/api/admin/orders` `/api/admin/orders/[id]` |
 | `product-import` | 8 | `product_variants` `products` | ✓ | `/api/admin/product-transfer` |
 | `product-mutation` | 10 | `order_items` `product_variants` `products` `storefront_content` | ✓ | `/api/admin/product-transfer` `/api/admin/products` |
