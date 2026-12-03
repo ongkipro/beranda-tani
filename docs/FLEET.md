@@ -1,6 +1,6 @@
 # AdsBookCMS install fleet
 
-> Verified against disk: 2026-11-13 (revenleather row only: 1.11.0 deployed, Worker `a1f0e9fb`, `0080` applied on its D1, read with `wrangler d1 execute --remote`). Before: 2026-11-10 @ `be4e7db` (1.10.0 rolled to ten installs; klikinaja and skincarebpom have no local clone on this machine and were not touched). Previously: 2026-11-02 @ `d1fa64f` (revenleather screening and fixes 2026-11-02; versions, sync, distance, deploy time and schema read with `npm run fleet:status`, plus the live submit-button colour of nine stores, after the 1.9.2 rollout; "Version" is the working tree)
+> Verified against disk: 2026-12-02 (beranda-tani row only: 1.12.2 deployed, Worker `c9cf7d45`, Singapore placement measured live, 81/81 migrations, hourly cron snapshot on 1.12.2). Before: 2026-11-13 (revenleather row only: 1.11.0 deployed, Worker `a1f0e9fb`, `0080` applied on its D1, read with `wrangler d1 execute --remote`). Before: 2026-11-10 @ `be4e7db` (1.10.0 rolled to ten installs; klikinaja and skincarebpom have no local clone on this machine and were not touched). Previously: 2026-11-02 @ `d1fa64f` (revenleather screening and fixes 2026-11-02; versions, sync, distance, deploy time and schema read with `npm run fleet:status`, plus the live submit-button colour of nine stores, after the 1.9.2 rollout; "Version" is the working tree)
 
 Every store that runs AdsBookCMS: one install = one repository = one Worker
 = one store (`AGENTS.md`). This file is the registry of which installs exist,
