@@ -130,7 +130,7 @@ export function CrmActionGroup({ orderId, crmUrls, initialRows }: {
           const label = <><span className="truncate">{step.label}</span>{done && <span className="sr-only"> (selesai)</span>}</>;
           return url && rows
             ? <a key={step.key} href={url} target="_blank" rel="noopener noreferrer" aria-busy={recording.includes(step.key)} title={title} className={cn(buttonVariants({ size: 'sm', variant: 'outline' }), chip, done ? WA_DONE : WA_TODO)} onClick={() => void record(step)}>{label}</a>
-            : <Button key={step.key} size="sm" variant="outline" className={chip} disabled title={rows ? `${step.title} · template atau nomor belum ada` : 'Memuat…'}>{label}</Button>;
+            : <Button key={step.key} size="sm" variant="outline" className={chip} disabled title={!rows ? 'Memuat…' : step.key === '8' ? `${step.title} · resi belum ada` : `${step.title} · template atau nomor belum ada`}>{label}</Button>;
         })}
       </div>}
     <Dialog open={!!editing} onOpenChange={open => { if (!open && !saving) setEditing(null); }}><DialogContent>

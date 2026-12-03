@@ -10,8 +10,8 @@ const steps = [
   { key: '4', label: '5. Follow-up 3', purpose: 'Pengingat opsi transfer/link pembayaran' },
   { key: '5', label: '6. Follow-up 4', purpose: 'Pengingat pembayaran terakhir' },
   { key: '6', label: '7. Follow-up 5', purpose: 'Pemberitahuan belum terima pembayaran' },
-  { key: '7', label: '8. Processing', purpose: 'Konfirmasi pembayaran diterima & diproses' },
-  { key: '8', label: '9. Completed', purpose: 'Konfirmasi pengiriman & resi' },
+  { key: '7', label: '8. Processing', purpose: 'Pesanan sedang diproses (COD dan transfer)' },
+  { key: '8', label: '9. Completed', purpose: 'Paket dikirim: kurir, nomor resi, link lacak' },
   { key: '9', label: '10. UpSelling', purpose: 'Penawaran promo khusus produk' },
   { key: 'redirect', label: '11. Redirect (Thanks Page)', purpose: 'Pesan konfirmasi dari Customer ke Admin WA' },
 ];
@@ -35,7 +35,13 @@ const variables = [
   { token: '{{bank_accounts}}', label: 'Rekening bank' },
   { token: '{{epayment_link}}', label: 'Link e-payment' },
   { token: '{{seller_name}}', label: 'Nama toko' },
+  { token: '{{invoice}}', label: 'Nomor invoice' },
+  { token: '{{alamat_lengkap}}', label: 'Alamat lengkap' },
+  { token: '{{metode_bayar}}', label: 'Metode pembayaran' },
+  { token: '{{info_bayar}}', label: 'Info bayar (COD: siapkan uang)' },
+  { token: '{{kurir}}', label: 'Nama kurir' },
   { token: '{{receipt_number}}', label: 'Nomor resi' },
+  { token: '{{link_lacak}}', label: 'Link lacak resi' },
   { token: '{{order_details_link}}', label: 'Link detail pesanan' },
 ];
 ---

@@ -910,6 +910,7 @@ export function OrderDetail({
         totalAmount: order.total_amount || 0,
         courierCode: order.courier_code || "",
         cnoteNo: order.cnote_no || undefined,
+        paymentMethod: order.payment_method,
         sellerName: crm?.seller_name || "",
         bankAccounts: crm?.bank_accounts || "",
         epaymentLink: crm?.epayment_link || "",
@@ -925,7 +926,8 @@ export function OrderDetail({
     return Object.fromEntries(
       CRM_STEPS.map((step) => [
         step.key,
-        buildWaUrl(safePhone, allCrmMessages[step.key] || ""),
+        // "Finish" carries the resi: without one there is nothing to send.
+        step.key === "8" && !order.cnote_no ? "" : buildWaUrl(safePhone, allCrmMessages[step.key] || ""),
       ]),
     );
   }, [allCrmMessages, order]);
@@ -1371,8 +1373,10 @@ export function OrderDetail({
     !(order.provider_dispatch_claimed_at && !order.provider_order_id) &&
     (order.payment_method === "cod" || ["paid", "settled", "success"].includes(String(order.payment_status)));
   // Mirrors codTotalEditRefusal on the server, which has the last word.
+  // COD, or a manual transfer not yet paid; never QRIS/VA (its amount is in AutoLaris).
   const codTotalEditable =
-    order.payment_method === "cod" &&
+    (order.payment_method === "cod" ||
+      (order.payment_method === "manual_transfer" && ["pending", "unpaid"].includes(String(order.payment_status)))) &&
     order.shipping_status === "pending" &&
     !order.provider_order_id &&
     !order.provider_dispatch_claimed_at &&
@@ -1923,6 +1927,7 @@ export function OrderDetail({
 
               {codTotalEditable && (
                 <CodTotalDialog
+                  kind={order.payment_method === "cod" ? "cod" : "transfer"}
                   orderId={order.id}
                   orderNumber={order.order_number}
                   currentTotal={Number(order.total_amount || 0)}

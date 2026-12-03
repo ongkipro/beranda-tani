@@ -30,7 +30,8 @@ export type CodTotalPlan =
 export type CodTotalInput = {
   goods: number;
   shipping: number;
-  bearer: PaymentFeeBearer;
+  /** "none": a prepaid order, which carries no COD fee. */
+  bearer: PaymentFeeBearer | "none";
   target: number;
 };
 
@@ -43,7 +44,7 @@ export function planCodTotal(input: CodTotalInput): CodTotalPlan {
   if (!Number.isInteger(target) || target <= 0) {
     return { ok: false, error: "Nilai COD harus angka rupiah bulat di atas 0." };
   }
-  const fee = calculateCodFeeBreakdown(goods + shipping);
+  const fee = input.bearer === "none" ? { serviceFee: 0, vat: 0, totalFee: 0 } : calculateCodFeeBreakdown(goods + shipping);
   const billedFee = input.bearer === "buyer" ? fee.totalFee : 0;
   const undiscounted = goods + shipping + billedFee;
   const discount = undiscounted - target;
@@ -84,6 +85,40 @@ export const SET_COD_TOTAL_SQL = `UPDATE orders
     AND payment_status NOT IN ('cancelled', 'refunded', 'failed')
     AND total_amount = ?
     AND shipping_cost = ?`;
+
+/**
+ * The manual-transfer twin of SET_COD_TOTAL_SQL: an unpaid manual transfer,
+ * waiting, never with a courier. The buyer pays the order's own total to the
+ * store's own account, so lowering it is the whole edit. A QRIS/VA order is
+ * never edited: its amount is fixed in a live AutoLaris instruction.
+ *
+ * Binds: discount, total_amount, id, expected total_amount, expected shipping_cost.
+ */
+export const SET_TRANSFER_TOTAL_SQL = `UPDATE orders
+  SET discount_amount = ?, total_amount = ?
+  WHERE id = ?
+    AND payment_method = 'manual_transfer'
+    AND payment_status IN ('pending', 'unpaid')
+    AND shipping_status = 'pending'
+    AND provider_order_id IS NULL
+    AND provider_dispatch_claimed_at IS NULL
+    AND stock_restored_at IS NULL
+    AND total_amount = ?
+    AND shipping_cost = ?`;
+
+/** Why this order's value cannot be edited now, or null when it can. */
+export function orderValueEditRefusal(order: CodTotalEditable): string | null {
+  if (order.payment_method === "cod") return codTotalEditRefusal(order);
+  if (order.payment_method !== "manual_transfer") {
+    return "Nilai QRIS/VA tidak bisa diubah: tagihannya sudah dibuat di AutoLaris. Ubah nilai sebelum ganti dari COD.";
+  }
+  if (!["pending", "unpaid"].includes(order.payment_status)) return "Transfer sudah lunas, nilainya tidak bisa diubah.";
+  if (order.stock_restored_at) return "Order ini sudah batal.";
+  if (order.shipping_status !== "pending" || order.provider_order_id || order.provider_dispatch_claimed_at) {
+    return "Nilai hanya bisa diubah sebelum paket dikirim ke kurir.";
+  }
+  return null;
+}
 
 export type CodTotalEditable = {
   payment_method: string;

@@ -19,7 +19,7 @@ export const CRM_STEPS: CrmStepConfig[] = [
   { key: '4', label: 'FU 3', fullLabel: 'FU 3', mobileLabel: 'FU 3', title: 'Follow Up 3: Edukasi Manfaat' },
   { key: '5', label: 'FU 4', fullLabel: 'FU 4', mobileLabel: 'FU 4', title: 'Follow Up 4: Tanya Kendala' },
   { key: '6', label: 'FU 5', fullLabel: 'FU 5', mobileLabel: 'FU 5', title: 'Follow Up 5: Terakhir' },
-  { key: '7', label: 'Process', fullLabel: 'Process', mobileLabel: 'Process', title: 'Processing: Informasi Pengiriman' },
-  { key: '8', label: 'Finish', fullLabel: 'Finish', mobileLabel: 'Finish', title: 'Completed: Paket Diterima' },
+  { key: '7', label: 'Process', fullLabel: 'Process', mobileLabel: 'Process', title: 'Processing: Pesanan Sedang Diproses' },
+  { key: '8', label: 'Finish', fullLabel: 'Finish', mobileLabel: 'Finish', title: 'Completed: Paket Dikirim + Nomor Resi' },
   { key: '9', label: 'Upsell', fullLabel: 'Upsell', mobileLabel: 'Upsell', title: 'UpSelling: Penawaran Varian Lain' },
 ];

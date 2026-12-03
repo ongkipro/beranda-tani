@@ -200,3 +200,30 @@ test("audit H1: the store context the orders API serves carries the store's temp
   assert.equal(crm.bank_accounts, "BCA 123 a.n. Budi, BRI 456");
   assert.deepEqual(crmStoreContext(null, []), { templates: defaultCrmTemplates, seller_name: "", bank_accounts: "" });
 });
+
+test("Process and Finish read right for COD and transfer, and Finish carries courier, resi and a tracking link", async () => {
+  const { trackingLink, paymentMethodLabel } = await import("./crm-template.ts");
+  const ctx = {
+    customerName: "Budi", orderNumber: "INV-1", productPrice: 300_000, shippingCost: 18_000, totalAmount: 327_000,
+    items: [{ productName: "Bensu", variantName: "1 Liter", quantity: 2, unitPrice: 150_000 }],
+    courierCode: "sicepat", cnoteNo: "SC0000222333", paymentMethod: "cod", sellerName: "Toko",
+  };
+  const processCod = renderCrmMessage(defaultCrmTemplates[7], ctx);
+  assert.doesNotMatch(processCod, /pembayaran kamu .* telah kami terima/i, "COD is not paid when it is processed");
+  assert.match(processCod, /Siapkan uang pas Rp 327\.000/);
+  assert.match(processCod, /INV-1/);
+  const processTransfer = renderCrmMessage(defaultCrmTemplates[7], { ...ctx, paymentMethod: "manual_transfer" });
+  assert.doesNotMatch(processTransfer, /Siapkan uang/);
+  assert.doesNotMatch(processTransfer, /\n{3,}/, "an empty payment note leaves no gap");
+
+  const finish = renderCrmMessage(defaultCrmTemplates[8], ctx);
+  assert.match(finish, /Kurir: SiCepat/);
+  assert.match(finish, /No\. resi: SC0000222333/);
+  assert.match(finish, /Lacak paket: https:\/\/www\.sicepat\.com\/\?awb=SC0000222333/);
+  assert.doesNotMatch(finish, /{{/);
+
+  assert.equal(trackingLink("JNE", "JN 1/2"), "https://www.jne.co.id/tracking-package?resi=JN%201%2F2");
+  assert.equal(trackingLink("EXTERNAL-KURIR", "AB123456"), "https://cekresi.com/?noresi=AB123456");
+  assert.equal(trackingLink("jne", ""), "-");
+  assert.equal(paymentMethodLabel("vabca"), "Virtual Account BCA");
+});

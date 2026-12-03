@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { codTotalEditRefusal, planCodTotal, SET_COD_TOTAL_SQL } from '../../../../lib/cod-total-edit.ts';
+import { orderValueEditRefusal, planCodTotal, SET_COD_TOTAL_SQL, SET_TRANSFER_TOTAL_SQL } from '../../../../lib/cod-total-edit.ts';
 import { applyMark, markMessage } from '../../../../lib/cs-mark.ts';
 import { parseMarkTarget } from '../../../../lib/cs-status.ts';
 import { externalShipmentRefusal, parseExternalShipment, RECORD_EXTERNAL_SHIPMENT_SQL } from '../../../../lib/external-shipment.ts';
@@ -67,6 +67,8 @@ type OrderUpdatePayload = {
   mark?: unknown;
   /** `switch-payment`: the prepaid method (src/lib/payment-switch.ts). */
   switch_payment?: unknown;
+  /** `switch-payment`: the total the buyer agreed to; the difference becomes a discount. */
+  agreed_total?: unknown;
   /** `dispatch-order`: drop-off or a scheduled pickup (PRD A46); absent means drop-off. */
   pickup?: unknown;
   payment_status?: string;
@@ -479,36 +481,44 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
         data: { courier_code: parsed.courier, cnote_no: parsed.resi, shipping_status: 'processing', provider_order_id: parsed.providerOrderId },
       });
     }
-    // Nilai COD: what the courier collects, set by the operator; the
-    // difference is a discount (cod-total-edit.ts owns the arithmetic and
-    // the guarded write). Never after the parcel is with a courier.
+    // Nilai order: what the buyer pays, set by the operator; the whole
+    // difference is a discount (cod-total-edit.ts owns the arithmetic and the
+    // guarded writes). COD and an unpaid manual transfer, before the parcel is
+    // with a courier. QRIS/VA never: its amount lives in AutoLaris.
     if (action === 'set-cod-total') {
-      const refusal = codTotalEditRefusal(current);
+      const refusal = orderValueEditRefusal(current);
       if (refusal) return jsonError(refusal, 409);
       const goods = await db
         .prepare('SELECT COALESCE(SUM(quantity * unit_price), 0) AS goods, COUNT(*) AS lines FROM order_items WHERE order_id = ?')
         .bind(current.id)
         .first<{ goods: number; lines: number }>();
-      if (!goods || Number(goods.lines) === 0) return jsonError('Order tanpa item tidak dapat diubah nilai COD-nya.', 409);
+      if (!goods || Number(goods.lines) === 0) return jsonError('Order tanpa item tidak dapat diubah nilainya.', 409);
+      const cod = current.payment_method === 'cod';
       const plan = planCodTotal({
         goods: Number(goods.goods),
         shipping: Number(current.shipping_cost || 0),
-        bearer: current.cod_fee_bearer === 'seller' ? 'seller' : 'buyer',
+        bearer: !cod ? 'none' : current.cod_fee_bearer === 'seller' ? 'seller' : 'buyer',
         target: Number(body.cod_total),
       });
       if (!plan.ok) return jsonError(plan.error, 422);
       if (body.preview === true) return jsonOk({ data: plan });
-      const written = await db
-        .prepare(SET_COD_TOTAL_SQL)
-        .bind(plan.discount, plan.serviceFee, plan.vat, plan.total, current.id, current.total_amount, current.shipping_cost)
-        .run();
+      const written = cod
+        ? await db
+            .prepare(SET_COD_TOTAL_SQL)
+            .bind(plan.discount, plan.serviceFee, plan.vat, plan.total, current.id, current.total_amount, current.shipping_cost)
+            .run()
+        : await db
+            .prepare(SET_TRANSFER_TOTAL_SQL)
+            .bind(plan.discount, plan.total, current.id, current.total_amount, current.shipping_cost)
+            .run();
       if (!Number(written.meta?.changes)) {
-        return jsonError('Order berubah saat menyimpan nilai COD (ongkir, pembayaran, atau push). Muat ulang lalu coba lagi.', 409);
+        return jsonError('Order berubah saat menyimpan nilai (ongkir, pembayaran, atau push). Muat ulang lalu coba lagi.', 409);
       }
+      const what = cod ? 'Nilai COD' : 'Nilai transfer';
       return jsonOk({
         message: plan.discount > 0
-          ? `Nilai COD ${current.order_number} jadi Rp${plan.total.toLocaleString('id-ID')} (diskon Rp${plan.discount.toLocaleString('id-ID')}).`
-          : `Nilai COD ${current.order_number} kembali ke Rp${plan.total.toLocaleString('id-ID')} tanpa diskon.`,
+          ? `${what} ${current.order_number} jadi Rp${plan.total.toLocaleString('id-ID')} (diskon Rp${plan.discount.toLocaleString('id-ID')}).`
+          : `${what} ${current.order_number} kembali ke Rp${plan.total.toLocaleString('id-ID')} tanpa diskon.`,
         data: {
           total_amount: plan.total,
           discount_amount: plan.discount,
@@ -529,7 +539,10 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       const target = parsePaymentSwitchTarget(body.switch_payment);
       if (!target) return jsonError('Metode pembayaran pengganti tidak valid.', 400);
       try {
-        await switchCodOrderPayment(db, locals, current.id, target, locals.admin?.username || 'admin');
+        const agreed = body.agreed_total === undefined || body.agreed_total === null || body.agreed_total === ''
+          ? undefined
+          : Number(body.agreed_total);
+        await switchCodOrderPayment(db, locals, current.id, target, locals.admin?.username || 'admin', new Date(), agreed);
       } catch (error) {
         if (error instanceof PaymentSwitchError) return jsonError(error.message, error.status);
         throw error;

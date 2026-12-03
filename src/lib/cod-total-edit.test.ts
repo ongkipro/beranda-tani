@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { auditCodOrder } from "./cod-audit.ts";
-import { codTotalEditRefusal, planCodTotal, SET_COD_TOTAL_SQL } from "./cod-total-edit.ts";
+import { codTotalEditRefusal, orderValueEditRefusal, planCodTotal, SET_COD_TOTAL_SQL, SET_TRANSFER_TOTAL_SQL } from "./cod-total-edit.ts";
 import { calculateCodCustomerTotal, calculateCodFeeBreakdown } from "./payment-fee-policy.ts";
 import { splitMigrationStatements } from "./schema-version.ts";
 
@@ -106,4 +106,34 @@ test("the guarded write runs on the real schema and refuses a stale or dispatche
   assert.deepEqual({ ...row }, { discount_amount: 13_000, total_amount: 87_000 });
 
   assert.equal(write(insert("INV-2", "external:JNE")), 0, "an order already with a courier keeps its bill");
+});
+
+test("a manual transfer is edited like COD with no fee; QRIS/VA and a paid transfer are refused", () => {
+  const plan = planCodTotal({ goods: 100_000, shipping: 15_000, bearer: "none", target: 102_000 });
+  assert.ok(plan.ok);
+  assert.equal(plan.discount, 13_000);
+  assert.equal(plan.serviceFee + plan.vat, 0);
+  const base = {
+    payment_method: "manual_transfer", shipping_status: "pending", provider_order_id: null,
+    provider_dispatch_claimed_at: null, provider_dispatch_error: null, stock_restored_at: null, payment_status: "pending",
+  };
+  assert.equal(orderValueEditRefusal(base), null);
+  assert.match(String(orderValueEditRefusal({ ...base, payment_status: "paid" })), /lunas/);
+  assert.match(String(orderValueEditRefusal({ ...base, payment_method: "bank_transfer" })), /AutoLaris/);
+  assert.match(String(orderValueEditRefusal({ ...base, payment_method: "qris" })), /AutoLaris/);
+  assert.equal(orderValueEditRefusal({ ...base, payment_method: "cod", payment_status: "unpaid" }), null);
+});
+
+test("the transfer write refuses a paid, couriered or QRIS order on the real schema", () => {
+  const sqlite = database();
+  const insert = (number: string, method: string, status: string) =>
+    Number(sqlite.prepare(
+      `INSERT INTO orders (order_number, store_id, customer_name, customer_phone, address, province, city, district,
+         total_amount, shipping_cost, payment_method, payment_status, shipping_status, created_at)
+       VALUES (?, 1, 'B', '628123', 'Jl', 'ID-JI', 'K', 'D', 115000, 15000, ?, ?, 'pending', '2026-12-03')`,
+    ).run(number, method, status).lastInsertRowid);
+  const write = (id: number) => Number(sqlite.prepare(SET_TRANSFER_TOTAL_SQL).run(13_000, 102_000, id, 115_000, 15_000).changes);
+  assert.equal(write(insert("INV-1", "manual_transfer", "pending")), 1);
+  assert.equal(write(insert("INV-2", "manual_transfer", "paid")), 0);
+  assert.equal(write(insert("INV-3", "qris", "pending")), 0);
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { formatIdr } from "@/lib/format-idr";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 
 /** One row of /api/payment-methods: the same list and readiness checkout offers. */
@@ -18,6 +19,8 @@ type PaymentMethod = {
 /**
  * COD → transfer or VA/QRIS when the buyer asks to pay first (PRD REQ-250,
  * src/lib/payment-switch.ts). The server re-checks every condition on save.
+ * An agreed lower amount becomes a discount before the VA is created, so the
+ * VA bills it; a running VA is never edited (its amount lives in AutoLaris).
  */
 export function PaymentSwitchDialog({
   invoice,
@@ -35,6 +38,11 @@ export function PaymentSwitchDialog({
   const [code, setCode] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Optional: the amount the buyer agreed to pay, lower than the total.
+  const [agreed, setAgreed] = useState("");
+  const agreedValue = Number(agreed.replace(/\D/g, "")) || 0;
+  const agreedSet = agreed !== "" && agreedValue !== totalAmount;
+  const agreedInvalid = agreedSet && (agreedValue <= 0 || agreedValue > totalAmount);
 
   useEffect(() => {
     if (!open || methods) return;
@@ -57,6 +65,7 @@ export function PaymentSwitchDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "switch-payment",
+          ...(agreedSet ? { agreed_total: agreedValue } : {}),
           switch_payment: chosen.payment_method === "manual_transfer"
             ? { payment_method: "manual_transfer", seller_bank_account_id: chosen.seller_bank_account_id }
             : { payment_method: chosen.payment_method, payment_channel: chosen.channel_code },
@@ -125,12 +134,36 @@ export function PaymentSwitchDialog({
                 <span className="text-slate-600">Total tanpa biaya COD</span>
                 <strong className="text-slate-900">{formatIdr(totalAmount)}</strong>
               </div>
+              <div className="space-y-1.5">
+                <label htmlFor={`agreed-${invoice}`} className="text-sm font-medium text-slate-900">
+                  Nilai yang dibayar pembeli (opsional)
+                </label>
+                <Input
+                  id={`agreed-${invoice}`}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder={totalAmount.toLocaleString("id-ID")}
+                  value={agreed ? agreedValue.toLocaleString("id-ID") : ""}
+                  onChange={(event) => setAgreed(event.target.value.replace(/\D/g, "").slice(0, 10))}
+                  aria-invalid={agreedInvalid || undefined}
+                  className="font-mono tabular-nums"
+                />
+                {agreedSet && !agreedInvalid ? (
+                  <p className="text-xs text-slate-600">
+                    Diskon {formatIdr(totalAmount - agreedValue)}. Tagihan transfer/VA dibuat {formatIdr(agreedValue)}.
+                  </p>
+                ) : agreedInvalid ? (
+                  <p className="text-xs text-rose-700" role="alert">Isi antara Rp1 dan {formatIdr(totalAmount)}.</p>
+                ) : (
+                  <p className="text-xs text-slate-500">Kosongkan bila pembeli membayar total di atas.</p>
+                )}
+              </div>
             </div>
           )}
           {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={() => setOpen(false)}>Batal</Button>
-            <Button type="button" disabled={!chosen || saving} onClick={() => void save()}>
+            <Button type="button" disabled={!chosen || saving || agreedInvalid} onClick={() => void save()}>
               {saving ? "Menyimpan…" : "Ganti pembayaran"}
             </Button>
           </DialogFooter>

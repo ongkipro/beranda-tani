@@ -1,3 +1,4 @@
+import { courierDisplayName } from "./courier-names.ts";
 /** One order line, as the CRM message lists it. */
 export type CrmOrderItem = {
   productName?: string | null;
@@ -37,6 +38,8 @@ export type CrmOrderContext = {
   storeName?: string;
   trackingNumber?: string;
   detailUrl?: string;
+  /** cod, manual_transfer, qris, VA…; `{{metode_bayar}}` and `{{info_bayar}}` read it. */
+  paymentMethod?: string;
 };
 
 export const defaultCrmTemplates: Record<string, string> = {
@@ -55,9 +58,9 @@ export const defaultCrmTemplates: Record<string, string> = {
   6:
     'Hai {{name}}, kami belum menerima pembayaran untuk pesanan kamu atas {{product_variant}} (Harga: {{product_price}}). Kalau kamu membutuhkan bantuan atau ada pertanyaan, tinggal hubungi kami ya. Terima kasih sudah tertarik dengan produk kami! {{seller_name}}',
   7:
-    'Hai {{name}}, pembayaran kamu untuk {{product_variant}} sebesar {{total_price}} telah kami terima. Pesanan kamu sedang kami proses dan akan segera dikirim ke:\n{{address}}, {{district}}, {{city}}\n\nAkan kami update lagi kalau sudah dikirim ya, {{seller_name}}',
+    'Hai Kak {{name}}, pesanan {{invoice}} sudah kami proses ya.\n\n{{rincian_pesanan}}\nTotal: {{total_price}} ({{metode_bayar}})\n\nAkan dikirim ke:\n{{alamat_lengkap}}\n\n{{info_bayar}}\nNomor resi akan kami kirim begitu paket diserahkan ke kurir. Terima kasih, {{seller_name}}',
   8:
-    'Hai {{name}}, pesanan kamu atas {{product_variant}} sudah berhasil kami kirim!\n\nCek resinya di sini: {{receipt_number}}\nDetail pesanan: {{order_details_link}}\n\nSemoga kamu suka ya, sampai ketemu di pesanan selanjutnya, {{seller_name}}',
+    'Hai Kak {{name}}, pesanan {{invoice}} sudah kami kirim!\n\nKurir: {{kurir}}\nNo. resi: {{receipt_number}}\nLacak paket: {{link_lacak}}\n\n{{info_bayar}}\nDetail pesanan: {{order_details_link}}\n\nTerima kasih sudah belanja di {{seller_name}}',
   9:
     'Halo {{name}}, kami lagi ada promo khusus untuk {{product_variant}}, dari harga {{compare_price}} jadi cuma {{product_price}} saja! Stok terbatas ya, pesan sekarang sebelum kehabisan.',
   redirect:
@@ -126,6 +129,43 @@ export function crmStoreContext(
 }
 
 const normalizeUtf8 = (value: string): string => value.normalize('NFC');
+
+/** One buyer-facing name for a payment method. */
+export function paymentMethodLabel(method?: string | null): string {
+  const value = String(method || '').toLowerCase();
+  if (value === 'cod') return 'COD / bayar di tempat';
+  if (value === 'manual_transfer' || value === 'bank_transfer') return 'transfer bank';
+  if (value === 'qris') return 'QRIS';
+  if (value.startsWith('va')) return `Virtual Account ${value.slice(2).toUpperCase()}`.trim();
+  return value ? value.toUpperCase() : '-';
+}
+
+/**
+ * What the buyer pays and when, said once: COD pays the courier on arrival,
+ * a prepaid order has already paid or still has to.
+ */
+function paymentNote(method: string | undefined, total: string): string {
+  const value = String(method || '').toLowerCase();
+  if (value === 'cod') return `Siapkan uang pas ${total} untuk dibayar ke kurir saat paket sampai.`;
+  return '';
+}
+
+/**
+ * A public tracking page for a resi, by courier. Only couriers whose page
+ * takes the resi in the URL; others fall back to cekresi.com, which covers
+ * every courier here. A resi from outside the list still gets a link.
+ * lazy: courier URLs change rarely; update the map when one moves.
+ */
+export function trackingLink(courier?: string | null, resi?: string | null): string {
+  const number = String(resi || '').trim();
+  if (!number) return '-';
+  const code = String(courier || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const encoded = encodeURIComponent(number);
+  if (code === 'jne') return `https://www.jne.co.id/tracking-package?resi=${encoded}`;
+  if (code === 'sicepat') return `https://www.sicepat.com/?awb=${encoded}`;
+  if (code === 'jt' || code === 'jtexpress') return `https://jet.co.id/track?awb=${encoded}`;
+  return `https://cekresi.com/?noresi=${encoded}`;
+}
 
 export function renderCrmMessage(template: string, ctx: CrmOrderContext): string {
   const fullAddress = [
@@ -311,8 +351,13 @@ export function renderCrmMessage(template: string, ctx: CrmOrderContext): string
     resi: ctx.cnoteNo || ctx.trackingNumber || '-',
     no_resi: ctx.cnoteNo || ctx.trackingNumber || '-',
 
-    courier: ctx.courierCode || '-',
-    kurir: ctx.courierCode || '-',
+    courier: courierDisplayName(ctx.courierCode) === '—' ? '-' : courierDisplayName(ctx.courierCode),
+    kurir: courierDisplayName(ctx.courierCode) === '—' ? '-' : courierDisplayName(ctx.courierCode),
+    tracking_link: trackingLink(ctx.courierCode, ctx.cnoteNo || ctx.trackingNumber),
+    link_lacak: trackingLink(ctx.courierCode, ctx.cnoteNo || ctx.trackingNumber),
+    payment_method: paymentMethodLabel(ctx.paymentMethod),
+    metode_bayar: paymentMethodLabel(ctx.paymentMethod),
+    info_bayar: paymentNote(ctx.paymentMethod, totalStr),
 
     inv: ctx.orderNumber || '',
     invoice: ctx.orderNumber || '',
@@ -337,6 +382,9 @@ export function renderCrmMessage(template: string, ctx: CrmOrderContext): string
         .trim();
       return normalizedReplacements[key] ?? token;
     })
+    // An empty variable (no payment note for a prepaid order) leaves at most
+    // one blank line, never a gap.
+    .replace(/\n{3,}/g, '\n\n')
     .normalize('NFC');
 }
 

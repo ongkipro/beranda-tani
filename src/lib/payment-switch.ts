@@ -39,6 +39,7 @@ import { createAutoLarisPaymentForOrder, recordFailedPaymentAttempt } from "./au
 import { getEnvValue, getRuntimeEnv } from "./env.ts";
 import { paymentBrandLabel } from "./payment-brand.ts";
 import { autoLarisOrderRailGap, getProviderConfig } from "./provider-config.ts";
+import { planCodTotal } from "./cod-total-edit.ts";
 
 export type PaymentSwitchTarget =
   | { payment_method: "manual_transfer"; seller_bank_account_id: number }
@@ -213,6 +214,13 @@ export async function switchCodOrderPayment(
   target: PaymentSwitchTarget,
   switchedBy: string,
   now = new Date(),
+  /**
+   * The prepaid total the buyer agreed to, when lower than the computed one:
+   * the whole difference is a discount (cod-total-edit.ts), set in the same
+   * write, so the VA is created for this amount. Omitted, the total is
+   * items − discount + shipping as before.
+   */
+  agreedTotal?: number,
 ): Promise<void> {
   const order = await database
     .prepare(
@@ -252,18 +260,26 @@ export async function switchCodOrderPayment(
     if (unavailable) throw new PaymentSwitchError(unavailable, 422);
   }
 
-  const totalAmount = prepaidTotal(
-    Number(order.item_total),
-    Number(order.discount_amount),
-    Number(order.shipping_cost),
-  );
+  let discount = Number(order.discount_amount);
+  let totalAmount = prepaidTotal(Number(order.item_total), discount, Number(order.shipping_cost));
+  if (agreedTotal !== undefined) {
+    const plan = planCodTotal({
+      goods: Number(order.item_total),
+      shipping: Number(order.shipping_cost),
+      bearer: "none",
+      target: agreedTotal,
+    });
+    if (!plan.ok) throw new PaymentSwitchError(plan.error, 422);
+    discount = plan.discount;
+    totalAmount = plan.total;
+  }
   // Every precondition is repeated in the WHERE, and the total is compared as
   // read: a dispatch claim, an admin edit or a second tab landing between the
   // read and this write leaves the order as it was.
   const result = await database
     .prepare(
       `UPDATE orders SET
-         payment_method = ?, payment_status = 'pending', total_amount = ?,
+         payment_method = ?, payment_status = 'pending', total_amount = ?, discount_amount = ?,
          cod_service_fee = 0, cod_service_fee_vat = 0,
          seller_bank_account_id = ?, seller_bank_code = ?, seller_bank_name = ?,
          seller_account_holder = ?, seller_account_number = ?,
@@ -278,6 +294,7 @@ export async function switchCodOrderPayment(
     .bind(
       target.payment_method,
       totalAmount,
+      discount,
       bank?.id ?? null,
       bank?.bank_code ?? null,
       bank ? paymentBrandLabel(bank.bank_code) : null,

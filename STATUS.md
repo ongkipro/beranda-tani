@@ -27,6 +27,25 @@
   never with a courier or a pending Mengantar claim; the guarded UPDATE re-checks every rule plus the total and
   shipping it read. The Mengantar COD amount is `total_amount`, so a push after the edit collects the new value.
   `cod-total-edit.ts`. Production on 2026-12-03: no order carried a discount before this, so no stored bill moves.
+- **Ubah nilai** extends to an unpaid manual transfer (no COD fee; `SET_TRANSFER_TOTAL_SQL`), and "Ganti ke
+  transfer / VA" takes an optional agreed amount: the difference becomes the discount in the same write, so the new
+  VA (or transfer) bills it. A running QRIS/VA is never edited; its amount lives in the AutoLaris instruction.
+- **Buat order** (`/admin/orders/new`, OrderOnline "Tambah Order"): CS creates a WhatsApp or phone order. It runs
+  `persistOrder` with the live quote, so price and shipping are D1's and the courier's, never typed; COD obeys the
+  province rule; COD or manual transfer (a VA is the switch afterwards); an optional agreed amount is the discount;
+  a resubmitted form makes one order; it lands pending and is never pushed here. ADR-036: a COD manual order
+  reports its Purchase from the server, matched on phone and name only (no click, no browser identity).
+- **CRM WA**: Process no longer says "pembayaran kamu telah kami terima" (false for COD); it lists the items, the
+  method and, for COD, "siapkan uang pas". Finish says sent, with courier name, resi and a tracking link (JNE,
+  SiCepat and J&T pages; cekresi.com otherwise), and its chip is disabled until a resi exists. New variables:
+  `{{invoice}}`, `{{alamat_lengkap}}`, `{{metode_bayar}}`, `{{info_bayar}}`, `{{kurir}}`, `{{link_lacak}}`. The store
+  had not customised either template, so it takes the new defaults.
+
+Verified (this batch): 1269 tests (1 skipped by design); a manual order that trusts a typed shipping cost, and a VA
+switch that ignores the agreed amount, each fail a test. check 0/0/0, tsc, docs:check. dev:local browser at 1366 and
+390 px: Buat order COD with an agreed 125.000 (discount 7.263, fee kept) and a manual transfer order; COD → VA BCA with
+an agreed 65.000 created a 65.000 instruction; "Ubah nilai transfer" 74.000 → 70.000; Process message reads right for
+COD; Finish stays disabled until a resi, then carries courier, resi and the SiCepat tracking link.
 
 Verified: 1257 tests (1 skipped by design; mutations dropping the cancelled-order guard and the stale-total guard
 each fail a test), check 0/0/0, tsc, docs:check; dev:local browser at 1366 and 390 px: INV-10008 marked processed

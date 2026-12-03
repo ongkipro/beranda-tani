@@ -50,11 +50,11 @@ function fixture(env: Record<string, string> = {}) {
   const order = () => sqlite.prepare('SELECT * FROM orders WHERE id = 1').get() as Record<string, any>;
   const view = () => adminPaymentSwitchView(order() as never, 100_000);
   // The operator's switch; a refusal comes back as its HTTP status.
-  const switchTo = async (body: unknown) => {
+  const switchTo = async (body: unknown, agreed?: number) => {
     const target = parsePaymentSwitchTarget(body);
     if (!target) return 400;
     try {
-      await switchCodOrderPayment(db, locals, 1, target, 'cs-ani');
+      await switchCodOrderPayment(db, locals, 1, target, 'cs-ani', new Date(), agreed);
       return 200;
     } catch (error) {
       if (error instanceof PaymentSwitchError) return error.status;
@@ -175,4 +175,33 @@ test("audit H2: follow-up links are the buyer's own pages, never an admin path",
   assert.equal(buyerOrderLinks("https://toko.test", { ...order, payment_status: "paid" }).epayment_link, null);
   assert.equal(buyerOrderLinks("https://toko.test", { ...order, stock_restored_at: "2026-10-31" }).epayment_link, null, "a void order is not payable");
   assert.deepEqual(buyerOrderLinks("https://toko.test", { ...order, public_status_token: null }), { order_details_link: null, epayment_link: null });
+});
+
+test('an agreed lower amount at the switch becomes the discount, and the VA is created for it', async t => {
+  const { sqlite, db, order, switchTo } = fixture({
+    AUTOLARIS_API_KEY: 'test-key', AUTOLARIS_ORDER_ORIGIN_ID: '1', AUTOLARIS_ORDER_DESTINATION_ID: '2',
+  });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => { throw new Error('provider down'); }) as typeof fetch;
+  t.after(() => { globalThis.fetch = realFetch; sqlite.close(); });
+  // items 100.000 + shipping 20.000 = 120.000 before any discount; 110.000 with
+  // the existing 10.000. The buyer agrees to 97.000: discount 23.000, solved
+  // from the undiscounted order, not stacked on the old one.
+  assert.equal(await switchTo({ payment_method: 'bank_transfer', payment_channel: 'VABCA' }, 97_000), 200);
+  assert.equal(order().total_amount, 97_000);
+  assert.equal(order().discount_amount, 23_000);
+  const status = await loadPublicOrderStatus(db, '1', 'tok-1');
+  assert.equal(status?.payment?.channel_code, 'VABCA');
+  const tx = sqlite.prepare('SELECT amount FROM payment_transactions WHERE order_id = 1 ORDER BY id DESC').get() as { amount: number };
+  assert.equal(tx.amount, 97_000, 'the VA bills the agreed amount');
+});
+
+test('an agreed amount above the total or a discount past the goods is refused, leaving the order COD', async t => {
+  const { sqlite, order, switchTo } = fixture(); t.after(() => sqlite.close());
+  assert.equal(await switchTo({ payment_method: 'manual_transfer', seller_bank_account_id: 1 }, 120_001), 422);
+  assert.equal(await switchTo({ payment_method: 'manual_transfer', seller_bank_account_id: 1 }, 19_999), 422);
+  assert.equal(order().payment_method, 'cod');
+  assert.equal(await switchTo({ payment_method: 'manual_transfer', seller_bank_account_id: 1 }, 100_000), 200);
+  assert.equal(order().total_amount, 100_000);
+  assert.equal(order().discount_amount, 20_000);
 });

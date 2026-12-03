@@ -1,0 +1,57 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import AdminPageHeader from '../../../components/admin/AdminPageHeader.astro';
+import { ManualOrderForm, type ManualOrderProduct, type ManualOrderBank } from '../../../components/admin/ManualOrderForm';
+import { getRuntimeEnv } from '../../../lib/env';
+import { paymentBrandLabel } from '../../../lib/payment-brand';
+
+export const prerender = false;
+
+// The catalogue and the store's own accounts, read once for the form: the
+// same active rows checkout sells (an inactive product or variant is absent).
+let products: ManualOrderProduct[] = [];
+let banks: ManualOrderBank[] = [];
+const database = getRuntimeEnv(Astro.locals)?.OMS_DB as D1Database | undefined;
+if (database) {
+  try {
+    const [variantRows, bankRows] = await database.batch([
+      database.prepare(
+        `SELECT p.id AS product_id, p.title AS product_title, pv.id AS variant_id, pv.title AS variant_title, pv.price
+           FROM product_variants pv INNER JOIN products p ON p.id = pv.product_id
+          WHERE p.is_active = 1 AND pv.is_active = 1
+          ORDER BY p.title, pv.price, pv.id LIMIT 500`,
+      ),
+      database.prepare(
+        `SELECT id, bank_code, account_holder, account_number FROM seller_bank_accounts
+          WHERE is_active = 1 ORDER BY id`,
+      ),
+    ]);
+    const byProduct = new Map<number, ManualOrderProduct>();
+    for (const row of (variantRows.results ?? []) as Array<Record<string, unknown>>) {
+      const id = Number(row.product_id);
+      const product = byProduct.get(id) ?? { id, title: String(row.product_title || 'Produk'), variants: [] };
+      product.variants.push({ id: Number(row.variant_id), title: String(row.variant_title || ''), price: Number(row.price) || 0 });
+      byProduct.set(id, product);
+    }
+    products = [...byProduct.values()];
+    banks = ((bankRows.results ?? []) as Array<Record<string, unknown>>).map((row) => ({
+      id: Number(row.id),
+      label: `${paymentBrandLabel(String(row.bank_code))} · ${String(row.account_number)} a.n. ${String(row.account_holder)}`,
+    }));
+  } catch (error) {
+    console.error('admin-manual-order-load', error);
+  }
+}
+---
+
+<AdminLayout title="Buat order" activeMenu="orders">
+  <div class="space-y-5">
+    <AdminPageHeader
+      title="Buat order"
+      description="Untuk pesanan dari WhatsApp atau telepon. Harga dan ongkir dihitung sistem; order masuk sebagai Menunggu dan belum dikirim ke Mengantar."
+      backHref="/admin/orders"
+      backLabel="Pesanan"
+    />
+    <ManualOrderForm products={products} banks={banks} client:load />
+  </div>
+</AdminLayout>

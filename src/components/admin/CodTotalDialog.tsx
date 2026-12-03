@@ -27,6 +27,7 @@ const rupiah = (value: number) => `Rp${Math.round(value).toLocaleString("id-ID")
  * answer, so the figure shown is the figure saved.
  */
 export function CodTotalDialog({
+  kind = "cod",
   orderId,
   orderNumber,
   currentTotal,
@@ -34,6 +35,8 @@ export function CodTotalDialog({
   disabled,
   onSaved,
 }: {
+  /** COD bills the courier's collection; a manual transfer bills the buyer's transfer. */
+  kind?: "cod" | "transfer";
   orderId: string | number;
   orderNumber: string;
   currentTotal: number;
@@ -50,6 +53,8 @@ export function CodTotalDialog({
   const [busy, setBusy] = useState(false);
 
   const target = Number(value.replace(/\D/g, ""));
+  const noun = kind === "cod" ? "nilai COD" : "nilai transfer";
+  const Noun = kind === "cod" ? "Nilai COD" : "Nilai transfer";
 
   const send = async (preview: boolean) => {
     const response = await fetch(`/api/admin/orders/${encodeURIComponent(String(orderId))}`, {
@@ -58,7 +63,7 @@ export function CodTotalDialog({
       body: JSON.stringify({ action: "set-cod-total", cod_total: target, preview }),
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok || !payload.success) throw new Error(payload.error || "Nilai COD gagal diproses.");
+    if (!response.ok || !payload.success) throw new Error(payload.error || `${Noun} gagal diproses.`);
     return payload;
   };
 
@@ -73,7 +78,7 @@ export function CodTotalDialog({
         const payload = await send(true);
         setPlan(payload.data as Plan);
       } catch (reason) {
-        setError(reason instanceof Error ? reason.message : "Nilai COD gagal diproses.");
+        setError(reason instanceof Error ? reason.message : `${Noun} gagal diproses.`);
       }
     }, 350);
     return () => window.clearTimeout(timer);
@@ -93,7 +98,7 @@ export function CodTotalDialog({
           setOpen(true);
         }}
       >
-        <Pencil aria-hidden="true" /> Ubah nilai COD
+        <Pencil aria-hidden="true" /> Ubah {noun}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
@@ -106,26 +111,28 @@ export function CodTotalDialog({
               setError("");
               try {
                 const payload = await send(false);
-                onSaved(payload.data, payload.message || "Nilai COD disimpan.");
+                onSaved(payload.data, payload.message || `${Noun} disimpan.`);
                 setOpen(false);
               } catch (reason) {
-                setError(reason instanceof Error ? reason.message : "Nilai COD gagal disimpan.");
+                setError(reason instanceof Error ? reason.message : `${Noun} gagal disimpan.`);
               } finally {
                 setBusy(false);
               }
             }}
           >
             <DialogHeader>
-              <DialogTitle>Ubah nilai COD · {orderNumber}</DialogTitle>
+              <DialogTitle>Ubah {noun} · {orderNumber}</DialogTitle>
               <DialogDescription id={hintId}>
-                Isi jumlah yang ditagih kurir ke pembeli. Seluruh selisihnya dicatat sebagai diskon; biaya COD tetap
-                dari nilai awal. Sekarang {rupiah(currentTotal)}
+                {kind === "cod"
+                  ? "Isi jumlah yang ditagih kurir ke pembeli. Seluruh selisihnya dicatat sebagai diskon; biaya COD tetap dari nilai awal."
+                  : "Isi jumlah yang ditransfer pembeli. Seluruh selisihnya dicatat sebagai diskon."}{" "}
+                Sekarang {rupiah(currentTotal)}
                 {currentDiscount > 0 ? `, sudah termasuk diskon ${rupiah(currentDiscount)}` : ""}.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-1.5">
               <label htmlFor={inputId} className="text-sm font-medium text-slate-900">
-                Nilai COD baru (Rp)
+                {Noun} baru (Rp)
               </label>
               <Input
                 id={inputId}
@@ -146,12 +153,14 @@ export function CodTotalDialog({
                   <dt className="text-slate-600">Diskon</dt>
                   <dd className="font-medium tabular-nums text-slate-900">{plan.discount > 0 ? `−${rupiah(plan.discount)}` : "Tidak ada"}</dd>
                 </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-slate-600">Biaya COD + PPN</dt>
-                  <dd className="font-medium tabular-nums text-slate-900">{rupiah(plan.serviceFee + plan.vat)}</dd>
-                </div>
+                {kind === "cod" && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-slate-600">Biaya COD + PPN</dt>
+                    <dd className="font-medium tabular-nums text-slate-900">{rupiah(plan.serviceFee + plan.vat)}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between gap-3 border-t border-slate-200 pt-1.5">
-                  <dt className="font-semibold text-slate-900">Ditagih kurir</dt>
+                  <dt className="font-semibold text-slate-900">{kind === "cod" ? "Ditagih kurir" : "Ditransfer pembeli"}</dt>
                   <dd className="font-semibold tabular-nums text-emerald-700">{rupiah(plan.total)}</dd>
                 </div>
               </dl>
@@ -162,7 +171,7 @@ export function CodTotalDialog({
                 Batal
               </Button>
               <Button type="submit" disabled={busy || !plan || plan.total === currentTotal}>
-                {busy ? "Menyimpan…" : "Simpan nilai COD"}
+                {busy ? "Menyimpan…" : `Simpan ${noun}`}
               </Button>
             </DialogFooter>
           </form>

@@ -1172,14 +1172,16 @@ export function OrdersTable({
                 totalAmount: order.totalAmount,
                 courierCode: order.courierCode,
                 cnoteNo: order.cnoteNo,
+                paymentMethod: order.paymentMethod,
                 sellerName: order.sellerName,
                 bankAccounts: order.bankAccounts,
                 epaymentLink: order.epaymentLink,
                 orderDetailsLink: order.orderDetailsLink,
               });
+              // "Finish" carries the resi: without one there is nothing to send.
               return [
                 String(step),
-                buildWaUrl(order.customerPhone, text),
+                String(step) === "8" && !order.cnoteNo ? "" : buildWaUrl(order.customerPhone, text),
               ] as const;
             }),
           );
