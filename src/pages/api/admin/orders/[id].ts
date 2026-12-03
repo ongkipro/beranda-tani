@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { codTotalEditRefusal, planCodTotal, SET_COD_TOTAL_SQL } from '../../../../lib/cod-total-edit.ts';
-import { markCsProcessedStatement } from '../../../../lib/cs-processed.ts';
+import { applyMark, markMessage } from '../../../../lib/cs-mark.ts';
+import { parseMarkTarget } from '../../../../lib/cs-status.ts';
 import { externalShipmentRefusal, parseExternalShipment, RECORD_EXTERNAL_SHIPMENT_SQL } from '../../../../lib/external-shipment.ts';
 import { effectivePaymentStatus } from '../../../../lib/autolaris-payment.ts';
 import { jsonError, jsonOk } from '../../../../lib/api';
@@ -57,13 +58,13 @@ const SHIPPING_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'ret
 const PAID_STATUSES = new Set(['paid', 'settled', 'success']);
 
 type OrderUpdatePayload = {
-  action?: 'dispatch-order' | 'refresh-scoring' | 'push-kelola' | 'switch-payment' | 'release-dispatch-unknown' | 'link-accepted-dispatch' | 'record-external-shipment' | 'set-cod-total' | 'mark-cs-processed';
+  action?: 'dispatch-order' | 'refresh-scoring' | 'push-kelola' | 'switch-payment' | 'release-dispatch-unknown' | 'link-accepted-dispatch' | 'record-external-shipment' | 'set-cod-total' | 'mark';
   /** `set-cod-total`: what the courier should collect, in rupiah. */
   cod_total?: unknown;
   /** `set-cod-total`: compute only, write nothing. */
   preview?: unknown;
-  /** `mark-cs-processed`: mark or clear. */
-  processed?: unknown;
+  /** `mark`: pending, processing, complete, cancelled, paid or unpaid. */
+  mark?: unknown;
   /** `switch-payment`: the prepaid method (src/lib/payment-switch.ts). */
   switch_payment?: unknown;
   /** `dispatch-order`: drop-off or a scheduled pickup (PRD A46); absent means drop-off. */
@@ -114,6 +115,7 @@ type OrderRow = {
   payment_status: string;
   shipping_status: string;
   confirmed_at: string | null;
+  cs_status: string | null;
   courier_code: string | null;
   courier_service: string | null;
   cnote_no: string | null;
@@ -208,6 +210,7 @@ async function loadOrder(database: D1Database, rawOrderKey: string) {
       o.payment_status,
       o.shipping_status,
       o.confirmed_at,
+      o.cs_status,
       o.courier_code,
       o.courier_service,
       o.cnote_no,
@@ -359,6 +362,7 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
         shipping_status: order.shipping_status,
         stock_restored_at: order.stock_restored_at,
         confirmed_at: order.confirmed_at,
+        cs_status: order.cs_status,
         courier_code: order.courier_code,
         courier_service: order.courier_service,
         cnote_no: order.cnote_no,
@@ -513,22 +517,13 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
         },
       });
     }
-    // CS "Sudah diproses" mark for this one order (cs-processed.ts).
-    if (action === 'mark-cs-processed') {
-      if (typeof body.processed !== 'boolean') return jsonError('Pilih sudah atau belum diproses.', 400);
-      const { sql, params } = markCsProcessedStatement([current.id], body.processed);
-      const changed = await db.prepare(sql).bind(...params).all<{ id: number; confirmed_at: string | null }>();
-      const row = changed.results?.[0];
-      if (!row) {
-        return jsonError(
-          body.processed ? 'Order batal tidak dapat ditandai diproses.' : 'Tanda diproses tidak bisa dihapus setelah paket di kurir.',
-          409,
-        );
-      }
-      return jsonOk({
-        message: body.processed ? `${current.order_number} ditandai sudah diproses.` : `${current.order_number} ditandai belum diproses.`,
-        data: { confirmed_at: row.confirmed_at },
-      });
+    // "Tandai sebagai" for this order (cs-status.ts, cs-mark.ts).
+    if (action === 'mark') {
+      const target = parseMarkTarget(body.mark);
+      if (!target) return jsonError('Pilihan Tandai sebagai tidak valid.', 400);
+      const result = await applyMark(db, locals, [current.id], target);
+      if (result.changed.length === 0) return jsonError(result.skipped[0]?.reason || 'Order tidak dapat ditandai.', 409);
+      return jsonOk({ message: markMessage(target, result), data: result.changed[0] });
     }
     if (action === 'switch-payment') {
       const target = parsePaymentSwitchTarget(body.switch_payment);

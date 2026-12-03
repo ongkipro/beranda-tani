@@ -9,13 +9,16 @@
 
 ## 2026-12-03 — beranda-tani: CS "Sudah diproses" mark and "Ubah nilai COD" (install-only)
 
-- **Sudah diproses CS** (OrderOnline Mark As, the owner's intent: CS marks what it has handled, with no Mengantar
-  dependency). One action on the order page, the row menu and a bulk bar; a "Diproses CS" list filter. Stored in
-  `orders.confirmed_at`, which already meant confirmed: Mengantar dispatch and a CS lead conversion set it, the Ops API
-  publishes it, so no migration. It changes no shipping or payment status and calls no provider. Void, cancelled and
-  returned orders are never marked; a mark is never cleared once a courier has the parcel. `cs-processed.ts`.
-  lazy: no "marked by" column; add one in a product migration if the owner needs it.
-  Production on 2026-12-03: 0 of 1505 orders have `confirmed_at` (nothing was ever dispatched or converted here).
+- **Tandai sebagai** (OrderOnline Mark As, Paduka: "status mirip sama orderonline aja"): Pending, Processing,
+  Complete, Cancel, Paid, Unpaid on the order page, the row menu and the bulk bar, with a "Status CS" list filter.
+  The work status is `orders.cs_status` (product migration `0081`, adsbookcms #205, 1.12.3), kept apart from
+  `shipping_status`, so Complete needs no resi and nothing reaches Mengantar. Cancel also cancels a waiting order
+  through the lifecycle (a CS cancel that left it in the push queue would ship it); an order already with a courier
+  keeps its shipment. Paid/Unpaid is `payment_status` through the lifecycle, COD and manual transfer only (QRIS/VA
+  stays AutoLaris's); a manual transfer turning paid sends its Purchase, as "Transfer Diterima" does. Each order in a
+  bulk mark is judged alone and a refusal skips only that order. A void order only ever reads Cancel. No "marked by"
+  column (Paduka: not needed). It replaces the same-day "Sudah diproses CS" mark on `confirmed_at`, which was never
+  used in production (0 rows). `cs-status.ts`, `cs-mark.ts`.
 - **Ubah nilai COD** on the order page, OrderOnline style (Paduka, 2026-12-03): the operator types what the courier
   collects and the **whole difference** is `discount_amount` (100.000 → 87.000 = 13.000 discount). The COD fee stays
   on the undiscounted order (goods + shipping); a discount lowers what the buyer pays, never the fee line. The COD

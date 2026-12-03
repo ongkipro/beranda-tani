@@ -20,7 +20,8 @@ import {
 } from '../../../../lib/order-lifecycle.ts';
 import type { AdminShippingStatus } from '../../../../lib/order-lifecycle.ts';
 import { isRecentReceiverRefusal, scheduleReceiverPerformanceRefresh } from '../../../../lib/rts-scoring.ts';
-import { markCsProcessedStatement, parseCsProcessedRequest } from '../../../../lib/cs-processed.ts';
+import { applyMark, markMessage } from '../../../../lib/cs-mark.ts';
+import { parseMarkRequest } from '../../../../lib/cs-status.ts';
 import { AWAITING_PAYMENT_SQL, LIST_SHIPPING_STATUS_SQL, orderListFilter } from '../../../../lib/order-list-filter.ts';
 import {
   sourceFacetStatement,
@@ -80,7 +81,7 @@ type OrderRow = {
   stock_restored_at: string | null;
   destination_area_id: string | null;
   provider_order_id: string | null;
-  confirmed_at: string | null;
+  cs_status: string | null;
   provider_dispatch_error: string | null;
   provider_dispatch_claimed_at: string | null;
   pickup_address_id: string | null;
@@ -106,7 +107,7 @@ type OrderStatusCountRow = {
 };
 
 type OrderMutation = {
-  action?: 'dispatch-orders' | 'mark-cs-processed';
+  action?: 'dispatch-orders' | 'mark';
   orderIds?: Array<number | string>;
   order_ids?: string[];
   status?: string;
@@ -267,7 +268,7 @@ export const GET: APIRoute = async ({ url, locals, request }) => {
           ad_click_ids,
           source_page_path,
           source_slug,
-          confirmed_at,
+          cs_status,
           created_at
         FROM orders
         ${whereClause}
@@ -414,7 +415,7 @@ export const GET: APIRoute = async ({ url, locals, request }) => {
           source_slug: row.source_slug,
           source_label: row.source_slug ? sourceLabels.get(row.source_slug)?.label ?? row.source_slug : null,
           created_at: row.created_at,
-          confirmed_at: row.confirmed_at,
+          cs_status: row.cs_status,
           follow_ups: followUps ? followUps.get(Number(row.id)) ?? [] : null,
         };
       }),
@@ -473,20 +474,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return jsonError('Payload order tidak valid.', 400);
   }
 
-  // CS "Sudah diproses" mark, one or many orders. Independent of Mengantar:
-  // no dispatch, shipping or payment change (cs-processed.ts).
-  if ((body as { action?: string }).action === 'mark-cs-processed') {
-    const parsed = parseCsProcessedRequest(body);
+  // "Tandai sebagai" (OrderOnline Mark As) for one or many orders: the CS
+  // work status, Paid/Unpaid, or Cancel (cs-status.ts, cs-mark.ts).
+  if ((body as { action?: string }).action === 'mark') {
+    const parsed = parseMarkRequest(body);
     if (!parsed.ok) return jsonError(parsed.error, 400);
-    const { sql, params } = markCsProcessedStatement(parsed.orderIds, parsed.processed);
-    const changed = await (database as D1Database).prepare(sql).bind(...params).all<{ id: number; confirmed_at: string | null }>();
-    const rows = changed.results ?? [];
-    const skipped = parsed.orderIds.length - rows.length;
-    const verb = parsed.processed ? 'ditandai sudah diproses' : 'ditandai belum diproses';
-    return jsonOk({
-      message: `${rows.length} order ${verb}.${skipped > 0 ? ` ${skipped} dilewati (batal, sudah ditandai, atau sudah di kurir).` : ''}`,
-      data: { orders: rows.map((row) => ({ id: String(row.id), confirmed_at: row.confirmed_at })) },
-    });
+    const result = await applyMark(database as D1Database, locals, parsed.orderIds, parsed.target);
+    return jsonOk({ message: markMessage(parsed.target, result), data: result });
   }
 
   if (Array.isArray(body.order_ids) || typeof body.status === 'string') {

@@ -214,7 +214,7 @@ test("each row carries its shipment id, so the row menu can offer a status chang
   assert.equal(payload.data[0].provider_order_id, "external:J&T");
 });
 
-test("CS marks orders processed in bulk without touching shipping or Mengantar, and the list filters by it", async () => {
+test("Tandai sebagai Complete in bulk leaves shipping alone, and the list filters by the CS status", async () => {
   const { sqlite, d1 } = await seed();
   const idOf = (name: string) => String((sqlite.prepare("SELECT id FROM orders WHERE customer_name = ?").get(name) as { id: number }).id);
   const budi = idOf("Budi Santoso");
@@ -223,16 +223,18 @@ test("CS marks orders processed in bulk without touching shipping or Mengantar, 
   const url = new URL("https://admin.preview.test/api/admin/orders");
   const response = await mutateRoute({
     url,
-    request: new Request(url, { method: "POST", body: JSON.stringify({ action: "mark-cs-processed", order_ids: [budi, rina], processed: true }) }),
-    locals: { runtimeEnv: { OMS_DB: d1 } },
+    request: new Request(url, { method: "POST", body: JSON.stringify({ action: "mark", mark: "complete", order_ids: [budi, rina] }) }),
+    locals: { runtimeEnv: { OMS_DB: d1 }, admin: { username: "cs", role: "customer_service" } },
   } as never);
-  const payload = (await response.json()) as { success: boolean; message: string; data: { orders: Array<{ id: string }> } };
+  const payload = (await response.json()) as { success: boolean; message: string; data: { changed: Array<{ id: string }> } };
   assert.equal(payload.success, true);
-  // Rina's order is cancelled (void): skipped, and the message says so.
-  assert.deepEqual(payload.data.orders.map((row) => row.id), [budi]);
-  assert.match(payload.message, /1 order ditandai sudah diproses\. 1 dilewati/);
+  // Rina's order is cancelled: a void order is never marked back to work.
+  assert.deepEqual(payload.data.changed.map((row) => row.id), [budi]);
+  assert.match(payload.message, /1 order ditandai Complete\. 1 dilewati/);
   assert.deepEqual(sqlite.prepare("SELECT customer_name, shipping_status, payment_status, provider_order_id FROM orders ORDER BY id").all(), before);
 
-  assert.deepEqual((await firstRows(d1, "?cs_processed=yes")).map((row) => row.customer_name), ["Budi Santoso"]);
-  assert.deepEqual((await firstRows(d1, "?cs_processed=no")).map((row) => row.customer_name), ["Rina Wati", "Budi Hartono", "Siti Rahayu"]);
+  assert.deepEqual((await firstRows(d1, "?cs_status=complete")).map((row) => row.customer_name), ["Budi Santoso"]);
+  assert.deepEqual((await firstRows(d1, "?cs_status=pending")).map((row) => row.customer_name), ["Budi Hartono", "Siti Rahayu"]);
+  // A cancelled order reads Cancel without anyone marking it.
+  assert.deepEqual((await firstRows(d1, "?cs_status=cancelled")).map((row) => row.customer_name), ["Rina Wati"]);
 });

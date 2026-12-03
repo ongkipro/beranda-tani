@@ -1,4 +1,4 @@
-import { CS_PROCESSED_FILTERS, csProcessedPredicate } from "./cs-processed.ts";
+import { CS_STATUS_FILTERS, csStatusPredicate } from "./cs-status.ts";
 import { LEAD_FOLLOW_UP_STATUSES } from "./abandoned-lead.ts";
 import { ADMIN_CUSTOM_DATE_FILTER, isAdminDateFilter, parseAdminDateSelection } from "./admin-date-filter.ts";
 import { ADMIN_SHIPPING_STATUSES } from "./order-lifecycle.ts";
@@ -100,9 +100,9 @@ export function orderListFilter(searchParams: URLSearchParams):
   const shippingStatus = String(searchParams.get("shipping_status") || "all").trim().toLowerCase();
   const paymentStatus = String(searchParams.get("payment_status") || "all").trim().toLowerCase();
   const sourceFilter = String(searchParams.get("source") || "all").trim().toLowerCase();
-  const csProcessed = String(searchParams.get("cs_processed") || "all").trim().toLowerCase();
-  if (!includes(CS_PROCESSED_FILTERS, csProcessed)) {
-    return { ok: false, status: 400, error: "Filter diproses CS tidak valid." };
+  const csStatus = String(searchParams.get("cs_status") || "all").trim().toLowerCase();
+  if (!includes(CS_STATUS_FILTERS, csStatus)) {
+    return { ok: false, status: 400, error: "Filter status CS tidak valid." };
   }
   if (!includes(ORDER_LIST_SHIPPING_FILTERS, shippingStatus)) {
     return { ok: false, status: 400, error: "Filter status pengiriman tidak valid." };
@@ -150,9 +150,12 @@ export function orderListFilter(searchParams: URLSearchParams):
     parts.push(PRODUCT_FILTER_SQL);
     params.push(productId);
   }
-  // The CS "Sudah diproses" mark (cs-processed.ts), independent of Mengantar.
-  const csPredicate = csProcessedPredicate(csProcessed);
-  if (csPredicate) parts.push(csPredicate);
+  // The CS work status ("Tandai sebagai", cs-status.ts), apart from shipping.
+  const csPredicate = csStatusPredicate(csStatus);
+  if (csPredicate) {
+    parts.push(csPredicate.sql);
+    params.push(...csPredicate.params);
+  }
   // The landing page the order came from (PRD A36). A read filter only.
   const sourceSlug = sourceSlugPredicate(searchParams.get("source_slug"));
   if (sourceSlug) {
