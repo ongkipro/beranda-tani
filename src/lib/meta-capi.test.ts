@@ -105,3 +105,22 @@ test("an unreachable object is unknown, never refused", async () => {
   }));
   assert.equal(identity.state, "unknown");
 });
+
+test("a Purchase is a website event unless the sale happened in a chat", async (context) => {
+  const originalFetch = globalThis.fetch;
+  context.after(() => { globalThis.fetch = originalFetch; });
+  const bodies: Array<{ data: Array<Record<string, unknown>> }> = [];
+  globalThis.fetch = async (_input, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
+  };
+  const send = (actionSource?: "website" | "chat") =>
+    sendMetaCapiEvent("Purchase", "INV-1", "https://toko.test/thanks", { phone: "081234567890" },
+      { value: 100_000, currency: "IDR", orderNumber: "INV-1" }, "864827328016064", "token", undefined, 1_700_000_000, actionSource);
+  await send();
+  await send("chat");
+  assert.equal(bodies[0].data[0].action_source, "website");
+  assert.equal(bodies[0].data[0].event_source_url, "https://toko.test/thanks");
+  assert.equal(bodies[1].data[0].action_source, "chat");
+  assert.equal(bodies[1].data[0].event_source_url, undefined);
+});

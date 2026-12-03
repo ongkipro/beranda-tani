@@ -3,7 +3,7 @@ import { jsonError, jsonOk } from "../../../../lib/api.ts";
 import { selectQuotedRate } from "../../../../lib/courier-rules.ts";
 import { getRuntimeEnv } from "../../../../lib/env.ts";
 import { isCodBlockedForProvince, loadStoreCodDisabledProvinceCodes } from "../../../../lib/form-mode.ts";
-import { parseManualOrder } from "../../../../lib/manual-order.ts";
+import { MANUAL_ORDER_SOURCE_PATH, parseManualOrder } from "../../../../lib/manual-order.ts";
 import { DuplicateSubmissionError, OrderInputError, persistOrder } from "../../../../lib/order-persistence.ts";
 import { scheduleCodPurchase } from "../../../../lib/paid-order-purchase.ts";
 import { scheduleReceiverPerformanceRefresh } from "../../../../lib/rts-scoring.ts";
@@ -65,7 +65,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       destinationAreaId: input.destinationAreaId,
       courierCode: rate.courier_code,
       courierService: rate.courier_service,
-      sourcePagePath: "/admin/orders/manual",
+      sourcePagePath: MANUAL_ORDER_SOURCE_PATH,
     });
     if (!order.created) {
       return jsonError(`Order ini sudah dibuat sebagai ${order.orderNumber}.`, 409, { order_number: order.orderNumber });
@@ -100,7 +100,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     scheduleReceiverPerformanceRefresh(database, order.orderNumber, input.customerPhone, locals);
     scheduleOrderCreated(database, order.id, locals);
     // ADR-036: every COD order reaches Meta from the server; the value is the
-    // goods (product_value), which a discount does not change.
+    // goods (product_value), which a discount does not change. It is sent with
+    // action_source `chat`: the sale happened on WhatsApp, not on the site.
     scheduleCodPurchase(database, locals, order.id, input.paymentMethod);
     return jsonOk({
       message: `${order.orderNumber} dibuat${discount ? ` dengan diskon Rp${discount.toLocaleString("id-ID")}` : ""}. Belum dikirim ke Mengantar.`,

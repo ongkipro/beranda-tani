@@ -97,6 +97,9 @@ function readMetaErrorMessage(responseBody: unknown): string | undefined {
   return typeof error.message === 'string' && error.message.trim() ? error.message : undefined;
 }
 
+/** The subset of Meta's `action_source` values this store sends. */
+export type MetaActionSource = 'website' | 'chat';
+
 export async function sendMetaCapiEvent(
   eventName: string,
   eventId: string,
@@ -108,6 +111,12 @@ export async function sendMetaCapiEvent(
   testEventCode?: string,
   /** Unix seconds the event happened; a retry must not restamp it as now. */
   eventTime?: number,
+  /**
+   * Where the conversion happened (Meta Server Event Parameters). `website`
+   * unless the order was taken elsewhere: a CS order from WhatsApp is `chat`,
+   * which Meta does not require a page URL or user agent for.
+   */
+  actionSource: MetaActionSource = 'website',
 ): Promise<{
   success: boolean;
   response?: unknown;
@@ -153,8 +162,8 @@ export async function sendMetaCapiEvent(
         event_name: eventName,
         event_time: eventTime ?? Math.floor(Date.now() / 1000),
         event_id: resolvedEventId,
-        event_source_url: eventSourceUrl,
-        action_source: 'website',
+        event_source_url: actionSource === 'website' ? eventSourceUrl : undefined,
+        action_source: actionSource,
         user_data: {
           ph: ph ? [ph] : undefined,
           em: em ? [em] : undefined,

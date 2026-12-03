@@ -1,4 +1,4 @@
-import { sendMetaCapiEvent, type MetaCustomData, type MetaUserData } from "./meta-capi.ts";
+import { sendMetaCapiEvent, type MetaActionSource, type MetaCustomData, type MetaUserData } from "./meta-capi.ts";
 
 /**
  * Transactional outbox for Meta CAPI.
@@ -19,6 +19,8 @@ export type OutboxEvent = {
   customData: MetaCustomData;
   /** Unix seconds, stamped at enqueue so every retry reports when it happened. */
   eventTime?: number;
+  /** Absent means `website`; see `sendMetaCapiEvent`. */
+  actionSource?: MetaActionSource;
 };
 
 type OutboxRow = {
@@ -127,6 +129,7 @@ async function transmit(
     accessToken,
     undefined,
     event.eventTime,
+    event.actionSource,
   );
 
   const decision = decideRetry(

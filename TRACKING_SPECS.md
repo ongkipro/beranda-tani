@@ -1,6 +1,6 @@
 # AdsBookCMS Meta Pixel, CAPI, GTM, and Google Ads Specification
 
-> Verified against disk: 2026-12-02 @ `d3e9d3c` + fix/meta-window-14 (§16.4 store window measured at 14 days). Previously: 2026-12-02 @ `c923b83` + feat/meta-signal-panel (§16.4 Meta-side comparison and the `meta-dataset` signal; Graph API v27.0). Previously: 2026-11-10 @ `700bc21` (§13 COD sweep and the Meta Purchase metric added; other sections retain their recorded evidence)
+> Verified against disk: 2026-12-03 (beranda-tani install: §13 CS-taken orders sent as `action_source: chat`). Previously: 2026-12-02 @ `d3e9d3c` + fix/meta-window-14 (§16.4 store window measured at 14 days). Previously: 2026-12-02 @ `c923b83` + feat/meta-signal-panel (§16.4 Meta-side comparison and the `meta-dataset` signal; Graph API v27.0). Previously: 2026-11-10 @ `700bc21` (§13 COD sweep and the Meta Purchase metric added; other sections retain their recorded evidence)
 
 This document owns the technical tracking contract for AdsBookCMS-rendered and headless storefronts. It covers event semantics, identity, browser/server boundaries, deduplication, durable delivery, store configuration, and verification. It does not claim attribution certainty, legal compliance, consent applicability, or live provider acceptance.
 
@@ -769,6 +769,21 @@ not forgotten (audit F-2: 55 unconfirmed on agritani.shop).
 **Rule for every install and every new order path:** a path that makes an
 order paid outside `/thanks` must call `enqueuePurchaseForPaidOrder`, or the
 buyer it served never reaches Meta as a Purchase.
+
+### Orders taken by CS (Buat order, beranda-tani install, 2026-12-03)
+
+An order CS creates on `/admin/orders/new` (WhatsApp or phone) is a COD or
+manual-transfer order like any other and qualifies the same way: a COD one
+calls `scheduleCodPurchase` at creation (ADR-036). It never happened on the
+website, so its Purchase is sent with `action_source: chat` (Meta: "made via
+a messaging app, SMS, or online messaging feature") and no `event_source_url`,
+which Meta requires only for website events. The order carries
+`source_page_path = '/admin/orders/manual'` (`MANUAL_ORDER_SOURCE_PATH`), and
+`enqueuePurchaseForPaidOrder` reads it; the outbox row stores `actionSource`
+so a retry sends the same. Every other Purchase stays `website`. It has no
+click id and no browser identity, so it matches on phone, name and address
+only. Value stays the goods (`product_value`); an agreed discount does not
+change it.
 
 ## 14. Consent and Privacy Boundary
 

@@ -1,6 +1,12 @@
 import { isValidWa62, normalizePhone } from "./validation.ts";
 
 /**
+ * `orders.source_page_path` of an order CS created (Buat order). It is how the
+ * Purchase knows the sale happened in a chat, not on the website.
+ */
+export const MANUAL_ORDER_SOURCE_PATH = "/admin/orders/manual";
+
+/**
  * "Buat order manual" — an order CS takes over WhatsApp or the phone
  * (OrderOnline "Tambah Order"). It is a checkout run by the operator, not a
  * second way to write an order:

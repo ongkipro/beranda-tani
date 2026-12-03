@@ -17,6 +17,7 @@ import { parseMetaOrderContext } from "./meta-order-context.ts";
 import { parseClickIds } from "./click-ids.ts";
 import { matchableCustomerEmail } from "./autolaris-payment.ts";
 import { isVoidOrder } from "./order-lifecycle.ts";
+import { MANUAL_ORDER_SOURCE_PATH } from "./manual-order.ts";
 
 type PaidOrderRow = {
   order_number: string;
@@ -32,6 +33,7 @@ type PaidOrderRow = {
   stock_restored_at: string | null;
   ad_click_ids: string | null;
   meta_request_context: string | null;
+  source_page_path: string | null;
   product_value: number;
 };
 
@@ -85,7 +87,7 @@ export async function enqueuePurchaseForPaidOrder(
       `SELECT o.order_number, o.payment_method, o.customer_name, o.customer_phone, o.customer_email,
               o.province, o.city, o.postal_code, o.payment_status,
               o.shipping_status, o.stock_restored_at,
-              o.ad_click_ids, o.meta_request_context,
+              o.ad_click_ids, o.meta_request_context, o.source_page_path,
               (SELECT COALESCE(SUM(oi.unit_price * oi.quantity), 0)
                  FROM order_items oi WHERE oi.order_id = o.id) AS product_value
          FROM orders o
@@ -131,11 +133,15 @@ export async function enqueuePurchaseForPaidOrder(
   // match quality is what decides whether the conversion is attributed at all.
   const requestContext = parseMetaOrderContext(order.meta_request_context);
   const legacyClickIds = parseClickIds(order.ad_click_ids);
+  // A CS order taken on WhatsApp (Buat order) never happened on the website:
+  // it is reported as `chat`, so Meta does not count it as a site conversion.
+  const takenByCs = order.source_page_path === MANUAL_ORDER_SOURCE_PATH;
   const queued = await enqueueCapiEvent(database, {
     eventName: "Purchase",
     eventId: order.order_number,
     eventSourceUrl: new URL("/thanks", siteUrl).toString(),
     eventTime: options.eventTime,
+    actionSource: takenByCs ? "chat" : undefined,
     userData: {
       phone: order.customer_phone,
       name: order.customer_name,

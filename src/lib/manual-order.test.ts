@@ -158,3 +158,39 @@ test("parse: QRIS is not offered here, and the first problem names its field", (
   const noName = parseManualOrder(body({ customer_name: "B" }));
   assert.equal(!noName.ok && noName.field, "name");
 });
+
+test("a COD manual order reaches Meta as a chat Purchase, never as a website one", async (t) => {
+  const sent: Array<Record<string, unknown>> = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("graph.facebook.com")) {
+      const body = JSON.parse(String(init?.body)) as { data: Array<Record<string, unknown>> };
+      sent.push(body.data[0]);
+      return Response.json({ events_received: 1 });
+    }
+    return Response.json({ success: true, data: { SiCepat: { price: 18_000, estimate_delivery: "2" } } });
+  }) as typeof fetch;
+  t.after(() => { globalThis.fetch = real; });
+  const { sqlite, d1 } = openDatabase();
+  sqlite.exec("UPDATE stores SET meta_pixel_id = '864827328016064', meta_capi_token = 'test-token'");
+  const tasks: Promise<unknown>[] = [];
+  const request = new Request("https://admin.test/api/admin/orders/manual", { method: "POST", body: JSON.stringify(body()) });
+  const response = await manualRoute({
+    request,
+    locals: {
+      runtimeEnv: { OMS_DB: d1 },
+      admin: { username: "cs", role: "customer_service" },
+      tenant: { siteUrl: "https://toko.test" },
+      cfContext: { waitUntil: (task: Promise<unknown>) => tasks.push(task) },
+    },
+  } as never);
+  assert.equal(response.status, 200);
+  await Promise.allSettled(tasks);
+  const purchase = sent.find((event) => event.event_name === "Purchase");
+  assert.ok(purchase, "the Purchase was sent");
+  assert.equal(purchase.action_source, "chat");
+  assert.equal(purchase.event_source_url, undefined, "a chat sale has no page URL");
+  assert.equal((purchase.custom_data as { value: number }).value, 300_000, "value stays the goods");
+  const row = sqlite.prepare("SELECT payload FROM capi_event_outbox WHERE event_name = 'Purchase'").get() as { payload: string };
+  assert.equal(JSON.parse(row.payload).actionSource, "chat", "the outbox keeps it for a retry");
+});
