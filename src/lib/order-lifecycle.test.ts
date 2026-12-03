@@ -104,6 +104,8 @@ class FakeStatement {
 
   async first<T>() {
     if (this.sql.includes("FROM payment_reconciliation_audits")) return null;
+    // No order in this fake store has a Purchase Meta received.
+    if (this.sql.includes("FROM capi_event_outbox")) return null;
     if (this.sql.includes("o.shipping_status = 'abandoned'")) {
       const lead = this.args
         .map((id) => this.database.state.orders.get(Number(id)))
@@ -401,6 +403,11 @@ class SqliteD1Database {
       );
       CREATE TABLE payment_reconciliation_audits (
         payment_transaction_id INTEGER NOT NULL UNIQUE
+      );
+      CREATE TABLE capi_event_outbox (
+        event_id TEXT NOT NULL UNIQUE,
+        event_name TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending'
       );
     `);
   }
@@ -1025,4 +1032,21 @@ test("an order paid by the provider check or already with the courier cannot be 
   }
   const deleted = await deleteOrdersReleasingReservations(database as unknown as D1Database, [93]);
   assert.deepEqual(deleted.map((row) => row.order_number), ["INV-10093"]);
+});
+
+test("an order whose Purchase Meta received cannot be deleted; one still pending in the outbox can", async () => {
+  const database = new SqliteD1Database();
+  database.exec(`
+    INSERT INTO orders (id, order_number, payment_method, payment_status, shipping_status, provider_order_id)
+    VALUES (94, 'INV-10094', 'cod', 'unpaid', 'pending', NULL),
+           (95, 'INV-10095', 'cod', 'unpaid', 'pending', NULL);
+    INSERT INTO capi_event_outbox (event_id, event_name, status)
+    VALUES ('INV-10094', 'Purchase', 'sent'), ('INV-10095', 'Purchase', 'pending');
+  `);
+  await assert.rejects(
+    deleteOrdersReleasingReservations(database as unknown as D1Database, [94, 95]),
+    (error: unknown) => error instanceof OrderLifecycleError && error.status === 409 && /Purchase di Meta/.test(error.message),
+  );
+  const deleted = await deleteOrdersReleasingReservations(database as unknown as D1Database, [95]);
+  assert.deepEqual(deleted.map((row) => row.order_number), ["INV-10095"]);
 });

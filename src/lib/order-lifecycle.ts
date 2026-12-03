@@ -376,6 +376,31 @@ export async function deleteOrdersReleasingReservations(
       `Order ${committed.order_number} sudah dibayar atau sudah dikirim ke kurir, sehingga tidak dapat dihapus. Batalkan atau refund dan pertahankan catatannya.`,
     );
   }
+  // A Purchase Meta already received is a conversion that cannot be taken
+  // back: deleting the order behind it leaves Meta counting a sale the store
+  // no longer has (INV-11671, 2026-11-23). Cancel it instead; the record stays.
+  // lazy: the outbox keeps a sent row 30 days (capi-outbox.ts), so an order
+  // older than that is deletable again; a column on the order would make it
+  // permanent if that ever matters.
+  const reported = await database
+    .prepare(
+      `${cte}
+      SELECT o.order_number
+      FROM orders o
+      WHERE o.id IN (SELECT order_id FROM selected)
+        AND EXISTS (
+          SELECT 1 FROM capi_event_outbox c
+          WHERE c.event_name = 'Purchase' AND c.event_id = o.order_number AND c.status = 'sent'
+        )
+      LIMIT 1`,
+    )
+    .bind(...orderIds)
+    .first<{ order_number: string }>();
+  if (reported) {
+    throw new OrderLifecycleError(
+      `Order ${reported.order_number} sudah tercatat sebagai Purchase di Meta, sehingga tidak dapat dihapus. Batalkan order agar catatannya tetap ada.`,
+    );
+  }
   // Leads are never deleted (owner decision 2026-11-10, audit F-4): this is
   // the one delete path left, and `/api/admin/orders/[id]` accepts an
   // `ABN-` key as readily as an order's.

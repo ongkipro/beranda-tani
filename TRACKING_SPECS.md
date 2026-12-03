@@ -1,6 +1,6 @@
 # AdsBookCMS Meta Pixel, CAPI, GTM, and Google Ads Specification
 
-> Verified against disk: 2026-12-03 (beranda-tani install: §13 CS-taken orders sent as `action_source: chat`). Previously: 2026-12-02 @ `d3e9d3c` + fix/meta-window-14 (§16.4 store window measured at 14 days). Previously: 2026-12-02 @ `c923b83` + feat/meta-signal-panel (§16.4 Meta-side comparison and the `meta-dataset` signal; Graph API v27.0). Previously: 2026-11-10 @ `700bc21` (§13 COD sweep and the Meta Purchase metric added; other sections retain their recorded evidence)
+> Verified against disk: 2026-12-03 (beranda-tani install: §13 CS-taken orders sent as `action_source: chat`; a reported Purchase keeps its order). Previously: 2026-12-02 @ `d3e9d3c` + fix/meta-window-14 (§16.4 store window measured at 14 days). Previously: 2026-12-02 @ `c923b83` + feat/meta-signal-panel (§16.4 Meta-side comparison and the `meta-dataset` signal; Graph API v27.0). Previously: 2026-11-10 @ `700bc21` (§13 COD sweep and the Meta Purchase metric added; other sections retain their recorded evidence)
 
 This document owns the technical tracking contract for AdsBookCMS-rendered and headless storefronts. It covers event semantics, identity, browser/server boundaries, deduplication, durable delivery, store configuration, and verification. It does not claim attribution certainty, legal compliance, consent applicability, or live provider acceptance.
 
@@ -784,6 +784,15 @@ so a retry sends the same. Every other Purchase stays `website`. It has no
 click id and no browser identity, so it matches on phone, name and address
 only. Value stays the goods (`product_value`); an agreed discount does not
 change it.
+
+### A reported Purchase keeps its order (2026-12-03)
+
+`deleteOrdersReleasingReservations` refuses an order whose Purchase row in
+`capi_event_outbox` is `sent`: Meta cannot take a conversion back, so deleting
+the order would leave Meta counting a sale the store no longer has (INV-11671
+on beranda-tani, deleted after its Purchase on 2026-11-23). The operator
+cancels it instead. The guard reads the outbox, which keeps a sent row 30 days,
+so it covers the window in which the conversion is used for reporting.
 
 ## 14. Consent and Privacy Boundary
 
