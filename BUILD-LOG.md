@@ -9069,3 +9069,15 @@ GEM, GenRecs; link-click attribution in Ads Manager from 2026-11-05; on-device m
 - `dev:local` passes `--infer-origin-from-routes=false`: an install with custom-domain `routes` had every local
   request rewritten to its https domain and 301'd away by the host redirect. Checked on the product template
   (no routes): `/` 302 to `/install` on localhost and `dev:seed` completed.
+
+### Entry 278: A customer-service work status column; 1.12.3 (2026-12-03, Paduka: "status mirip sama orderonline aja")
+
+beranda-tani's CS asked for OrderOnline's "Mark As" (Pending, Processing, Complete, Cancel) to mark which orders
+they have handled, with no dependency on Mengantar. `shipping_status` cannot carry it: it belongs to the courier,
+and the lifecycle refuses `shipped`/`delivered` without a shipment and a resi, which is right for the courier and
+wrong for a CS mark. Migration `0081_order_cs_status` adds `orders.cs_status` (CHECK: pending, processing,
+complete, cancelled, or NULL) and `cs_status_at`.
+
+The product writes neither column, so no store changes behaviour; the number belongs to the product (ADR-024),
+which is why it lands here before the install that shows it. Nullable and additive: every install applies it on
+the next database-backed request. Verified: the full suite, schema-version against the chain on disk, check, build.
