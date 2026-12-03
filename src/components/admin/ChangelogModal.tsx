@@ -30,10 +30,22 @@ interface ChangelogRelease {
 // changelog.test.ts fails when version.ts moves without a matching entry here.
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: "1.12.3",
+    date: "3 Desember 2026",
+    releaseTag: "2026.11-signal",
+    isLatest: true,
+    highlight: "Kolom status kerja CS disiapkan.",
+    changes: [
+      {
+        title: "Status kerja CS (persiapan)",
+        description: "Database menyimpan status kerja CS per order (menunggu, diproses, selesai, batal), terpisah dari status pengiriman kurir. Belum ada tampilan baru di versi ini; toko yang memakainya menampilkan menu Tandai sebagai.",
+      },
+    ],
+  },
+  {
     version: "1.12.2",
     date: "2 Desember 2026",
     releaseTag: "2026.11-signal",
-    isLatest: true,
     highlight: "Kualitas sinyal Meta tidak lagi memberi alarm palsu.",
     changes: [
       {

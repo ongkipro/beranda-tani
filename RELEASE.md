@@ -204,15 +204,15 @@ Two registries, currently in step:
 
 | Source | Field | Value |
 | --- | --- | --- |
-| `src/lib/version.ts` | `version` | `1.12.2` |
+| `src/lib/version.ts` | `version` | `1.12.3` |
 | `src/lib/version.ts` | `releaseTag` | `2026.11-signal` |
-| `src/lib/version.ts` | `schemaVersion` | `81` |
-| `package.json` | `version` | `1.12.2` |
+| `src/lib/version.ts` | `schemaVersion` | `82` |
+| `package.json` | `version` | `1.12.3` |
 
 `src/lib/version.ts` is what the admin sidebar renders and is the value users
 see. Keep it and `package.json` in step when bumping.
 
-`schemaVersion` counts migration files, and the tree holds 81 (`0000`–`0080`).
+`schemaVersion` counts migration files, and the tree holds 82 (`0000`–`0081`).
 `1.5.0` (2026-10-11) is the first release that carries `0056`–`0061`;
 `1.5.12` carries `0062`–`0065`; `1.6.0` carries `0066`.
 `schema-version.test.ts` fails CI on drift; middleware enforces the same chain at
