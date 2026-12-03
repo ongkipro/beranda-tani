@@ -5,9 +5,13 @@ import { calculateCodFeeBreakdown, normalizePaymentFeeBearer } from "./payment-f
  * the order's own rows and the shipped fee policy, and says whether the stored
  * `total_amount` agrees:
  *
- *   goods (sum of order_items) - discount + shipping = base
- *   COD fee = ceil(base * 3%), VAT = ceil(fee * 11%)
+ *   COD fee = ceil((goods + shipping) * 3%), VAT = ceil(fee * 11%)
+ *   base = goods (sum of order_items) - discount + shipping
  *   buyer bears the fee: total = base + fee + VAT; seller bears it: total = base
+ *
+ * A discount lowers what the buyer pays, never the fee: the fee is on the
+ * undiscounted order ("Ubah nilai COD", cod-total-edit.ts; Paduka 2026-12-03).
+ * No order carried a discount before that, so every earlier bill reads alike.
  *
  * This proves the bill is internally consistent. It does NOT prove the courier
  * collected it or that money was disbursed: the store records no settlement,
@@ -61,7 +65,7 @@ export function auditCodOrder(row: CodAuditRow): CodAuditLine {
   const codFeeVat = Number(row.cod_service_fee_vat ?? 0);
   const bearer = normalizePaymentFeeBearer(row.cod_fee_bearer);
   const base = goods - discount + shipping;
-  const policy = calculateCodFeeBreakdown(base);
+  const policy = calculateCodFeeBreakdown(goods + shipping);
   const expectedTotal = base + (bearer === "buyer" ? codFee + codFeeVat : 0);
   const storedTotal = Number(row.total_amount ?? 0);
   let verdict: CodAuditVerdict = "match";

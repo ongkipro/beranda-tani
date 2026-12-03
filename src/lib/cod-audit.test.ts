@@ -3,12 +3,12 @@ import test from "node:test";
 import { auditCodOrder, summarizeCodAudit, type CodAuditRow } from "./cod-audit.ts";
 import { calculateCodFeeBreakdown } from "./payment-fee-policy.ts";
 
-/** A COD order as persistOrder writes it: fee on goods - discount + shipping. */
+/** A COD order: fee on goods + shipping, the discount off what the buyer pays. */
 function row(over: Partial<CodAuditRow> = {}): CodAuditRow {
   const goods = over.goods === undefined ? 275_000 : over.goods;
   const shipping = over.shipping_cost ?? 0;
   const discount = over.discount_amount ?? 0;
-  const fee = calculateCodFeeBreakdown(Number(goods ?? 0) - discount + shipping);
+  const fee = calculateCodFeeBreakdown(Number(goods ?? 0) + shipping);
   return {
     id: 1,
     order_number: "INV-12125",
@@ -71,4 +71,15 @@ test("the summary separates billed, delivered and void money and never calls it 
   assert.equal(summary.billedVoid, 2 * 284_158);
   assert.equal(summary.codFees, 4 * (8_250 + 908));
   assert.ok(!("collected" in summary), "no settlement is recorded, so none is claimed");
+});
+
+test("a discount lowers the bill, not the fee: a fee recomputed on the discounted base is flagged", () => {
+  const good = row({ discount_amount: 13_000 });
+  assert.equal(auditCodOrder(good).verdict, "match");
+  const wrongFee = calculateCodFeeBreakdown(275_000 - 13_000);
+  const recomputed = row({ discount_amount: 13_000 });
+  recomputed.cod_service_fee = wrongFee.serviceFee;
+  recomputed.cod_service_fee_vat = wrongFee.vat;
+  recomputed.total_amount = 275_000 - 13_000 + wrongFee.totalFee;
+  assert.equal(auditCodOrder(recomputed).verdict, "fee-mismatch");
 });

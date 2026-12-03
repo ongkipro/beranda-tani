@@ -6,7 +6,7 @@ import { explainShippingStatusChange } from "../../lib/order-status-change";
 import { isExternalShipment } from "../../lib/external-shipment";
 import { ExternalShipmentDialog } from "./ExternalShipmentDialog";
 import { CodTotalDialog } from "./CodTotalDialog";
-import { calculateCodCustomerTotal, calculateCodFeeBreakdown, paymentFeeIsSellers } from "@/lib/payment-fee-policy";
+import { calculateCodFeeBreakdown, paymentFeeIsSellers } from "@/lib/payment-fee-policy";
 import { TrafficSourceBadge } from "./TrafficSourceBadge";
 import { type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildWaUrl, defaultCrmTemplates, renderCrmMessage } from "../../lib/crm-template";
@@ -760,13 +760,14 @@ function EditCustomerDialog({
             const newShippingCost = selectedRate
               ? Number(selectedRate.shipping_cost || 0)
               : Number(order.shipping_cost || 0);
-            const discount = Number(order.discount_amount || 0);
+            const discount = Math.min(itemTotal, Number(order.discount_amount || 0));
             const orderAmount = Math.max(0, itemTotal - discount + newShippingCost);
+            // Fee on the undiscounted order, as the server computes it.
             const codFee = order.payment_method === "cod"
-              ? calculateCodFeeBreakdown(orderAmount)
+              ? calculateCodFeeBreakdown(itemTotal + newShippingCost)
               : null;
-            const newTotalAmount = order.payment_method === "cod"
-              ? calculateCodCustomerTotal(orderAmount, order.cod_fee_bearer)
+            const newTotalAmount = codFee
+              ? orderAmount + (order.cod_fee_bearer === "buyer" ? codFee.totalFee : 0)
               : orderAmount;
             return (
               <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-1.5 text-xs">

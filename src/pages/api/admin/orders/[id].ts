@@ -9,7 +9,7 @@ import { selectQuotedRate } from '../../../../lib/courier-rules';
 import { normalizePhoneNumber } from '../../../../lib/order-schema';
 import { isValidWa62 } from '../../../../lib/validation';
 import { getMengantarDispatchEligibility } from '../../../../lib/payment-dispatch-policy';
-import { calculateCodCustomerTotal, calculateCodFeeBreakdown } from '../../../../lib/payment-fee-policy';
+import { calculateCodFeeBreakdown } from '../../../../lib/payment-fee-policy';
 import { dispatchOrderToMengantar, linkAcceptedMengantarShipment, releaseUnknownMengantarDispatch } from '../../../../lib/mengantar-dispatch';
 import { parseMengantarPickupChoice } from '../../../../lib/mengantar-order';
 import { CRM_BANK_ACCOUNTS_SQL, CRM_STORE_SQL, crmStoreContext, formatBankAccount } from '../../../../lib/crm-template.ts';
@@ -797,17 +797,14 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       // `calculateCodFeeBreakdown` below is the COD fee; adding the provider's
       // `cod_fee` to shipping as well charged it twice (see shipping-quote.ts).
       resolvedShippingCost = Number(selectedRate.price);
-      const orderAmount = Math.max(
-        0,
-        Number(totals?.item_total || 0) -
-          Number(current.discount_amount || 0) +
-          resolvedShippingCost,
-      );
-      const codFee = calculateCodFeeBreakdown(orderAmount);
-      resolvedTotalAmount = calculateCodCustomerTotal(
-        orderAmount,
-        current.cod_fee_bearer === 'seller' ? 'seller' : 'buyer',
-      );
+      // The fee is on the undiscounted order; a discount ("Ubah nilai COD")
+      // only lowers what the buyer pays (cod-total-edit.ts, cod-audit.ts).
+      const itemTotal = Number(totals?.item_total || 0);
+      const discount = Math.min(itemTotal, Number(current.discount_amount || 0));
+      const codFee = calculateCodFeeBreakdown(itemTotal + resolvedShippingCost);
+      resolvedTotalAmount =
+        itemTotal - discount + resolvedShippingCost +
+        (current.cod_fee_bearer === 'seller' ? 0 : codFee.totalFee);
       addAssignment('destination_area_id', resolvedDestinationAreaId);
       addAssignment('courier_code', resolvedCourierCode);
       addAssignment('courier_service', resolvedCourierService);

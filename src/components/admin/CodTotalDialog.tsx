@@ -14,18 +14,16 @@ import { Input } from "@/components/ui/input";
 type Plan = {
   total: number;
   discount: number;
-  base: number;
   serviceFee: number;
   vat: number;
-  exact: boolean;
 };
 
 const rupiah = (value: number) => `Rp${Math.round(value).toLocaleString("id-ID")}`;
 
 /**
  * "Ubah nilai COD" on the order page: the operator types what the courier
- * should collect; the server (cod-total-edit.ts) turns the difference into a
- * discount and recomputes the COD fee. The preview is the server's own
+ * should collect; the server (cod-total-edit.ts) records the whole difference
+ * as a discount, OrderOnline style, and keeps the COD fee. The preview is the server's own
  * answer, so the figure shown is the figure saved.
  */
 export function CodTotalDialog({
@@ -120,8 +118,8 @@ export function CodTotalDialog({
             <DialogHeader>
               <DialogTitle>Ubah nilai COD · {orderNumber}</DialogTitle>
               <DialogDescription id={hintId}>
-                Isi jumlah yang ditagih kurir ke pembeli. Selisihnya dicatat sebagai diskon, dan biaya COD dihitung
-                ulang dari nilai baru. Sekarang {rupiah(currentTotal)}
+                Isi jumlah yang ditagih kurir ke pembeli. Seluruh selisihnya dicatat sebagai diskon; biaya COD tetap
+                dari nilai awal. Sekarang {rupiah(currentTotal)}
                 {currentDiscount > 0 ? `, sudah termasuk diskon ${rupiah(currentDiscount)}` : ""}.
               </DialogDescription>
             </DialogHeader>
@@ -156,11 +154,6 @@ export function CodTotalDialog({
                   <dt className="font-semibold text-slate-900">Ditagih kurir</dt>
                   <dd className="font-semibold tabular-nums text-emerald-700">{rupiah(plan.total)}</dd>
                 </div>
-                {!plan.exact && (
-                  <p className="pt-1 text-xs text-amber-700">
-                    {rupiah(target)} tidak bisa dicapai persis karena pembulatan biaya COD; tagihan jadi {rupiah(plan.total)}.
-                  </p>
-                )}
               </dl>
             )}
 

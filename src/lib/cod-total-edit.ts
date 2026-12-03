@@ -1,28 +1,20 @@
-import {
-  calculateCodCustomerTotal,
-  calculateCodFeeBreakdown,
-  type PaymentFeeBearer,
-} from "./payment-fee-policy.ts";
+import { calculateCodFeeBreakdown, type PaymentFeeBearer } from "./payment-fee-policy.ts";
 
 /**
- * Edit what the courier collects for a COD order ("nilai COD"), by recording
- * the difference as a discount (Paduka, 2026-12-03: a 100.000 order set to
- * 87.000 gets a 13.000 discount).
+ * Edit what the courier collects for a COD order ("nilai COD"), OrderOnline
+ * style (Paduka, 2026-12-03): the whole difference is the discount. A
+ * 100.000 bill set to 87.000 records a 13.000 discount, exactly.
  *
- * The bill keeps its one formula, so the COD audit (cod-audit.ts) and every
- * other reader agree with no special case:
+ * The COD fee stays on the undiscounted order (goods + shipping): a discount
+ * lowers what the buyer pays, never the fee line. So the bill is
  *
- *   base  = goods - discount + shipping
- *   total = base + COD fee + VAT   (buyer bears the fee)
- *   total = base                   (seller bears it)
+ *   fee   = COD fee + VAT on (goods + shipping)        (cod-audit.ts reads it so)
+ *   total = goods - discount + shipping + fee          (buyer bears the fee)
+ *   total = goods - discount + shipping                (seller bears it)
  *
- * The discount is solved from the target, not added on top of an old one: the
- * same target always gives the same bill, and entering the undiscounted total
- * clears the discount. Because the fee rounds up in two steps, about 3% of
- * buyer-fee totals cannot be produced by any base (e.g. no base bills exactly
- * 152.000: 147.100 bills 151.999, 147.101 bills 152.001). The plan then takes the nearest total BELOW the target, so the
- * buyer is never asked for more than the operator typed; `exact` says so and
- * the dialog shows the real figure before anything is saved.
+ * and any whole-rupiah target between "shipping + fee" and the undiscounted
+ * total is reached exactly. The discount is solved from the target, not
+ * stacked on an earlier one: entering the undiscounted total clears it.
  */
 
 export type CodTotalPlan =
@@ -30,10 +22,8 @@ export type CodTotalPlan =
       ok: true;
       total: number;
       discount: number;
-      base: number;
       serviceFee: number;
       vat: number;
-      exact: boolean;
     }
   | { ok: false; error: string };
 
@@ -44,6 +34,8 @@ export type CodTotalInput = {
   target: number;
 };
 
+const rupiah = (value: number) => `Rp${value.toLocaleString("id-ID")}`;
+
 export function planCodTotal(input: CodTotalInput): CodTotalPlan {
   const goods = Math.max(0, Math.round(Number(input.goods) || 0));
   const shipping = Math.max(0, Math.round(Number(input.shipping) || 0));
@@ -51,41 +43,23 @@ export function planCodTotal(input: CodTotalInput): CodTotalPlan {
   if (!Number.isInteger(target) || target <= 0) {
     return { ok: false, error: "Nilai COD harus angka rupiah bulat di atas 0." };
   }
-  const totalFor = (base: number) => calculateCodCustomerTotal(base, input.bearer);
-  const maxBase = goods + shipping;
-  const minBase = shipping;
-  const maxTotal = totalFor(maxBase);
-  if (target > maxTotal) {
+  const fee = calculateCodFeeBreakdown(goods + shipping);
+  const billedFee = input.bearer === "buyer" ? fee.totalFee : 0;
+  const undiscounted = goods + shipping + billedFee;
+  const discount = undiscounted - target;
+  if (discount < 0) {
     return {
       ok: false,
-      error: `Nilai COD tidak bisa melebihi total tanpa diskon (Rp${maxTotal.toLocaleString("id-ID")}). Untuk menaikkan harga, ubah produk atau ongkirnya.`,
+      error: `Nilai COD tidak bisa melebihi total tanpa diskon (${rupiah(undiscounted)}). Untuk menaikkan harga, ubah produk atau ongkirnya.`,
     };
   }
-  if (target < totalFor(minBase)) {
+  if (discount > goods) {
     return {
       ok: false,
-      error: `Nilai COD minimal Rp${totalFor(minBase).toLocaleString("id-ID")}: diskon tidak boleh melebihi harga barang, ongkir tetap ditagih.`,
+      error: `Nilai COD minimal ${rupiah(undiscounted - goods)}: diskon tidak boleh melebihi harga barang, ongkir dan biaya COD tetap ditagih.`,
     };
   }
-  // totalFor is non-decreasing in base: the largest base whose total fits.
-  let low = minBase;
-  let high = maxBase;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (totalFor(middle) <= target) low = middle;
-    else high = middle - 1;
-  }
-  const fee = calculateCodFeeBreakdown(low);
-  const total = totalFor(low);
-  return {
-    ok: true,
-    total,
-    discount: maxBase - low,
-    base: low,
-    serviceFee: fee.serviceFee,
-    vat: fee.vat,
-    exact: total === target,
-  };
+  return { ok: true, total: target, discount, serviceFee: fee.serviceFee, vat: fee.vat };
 }
 
 /**

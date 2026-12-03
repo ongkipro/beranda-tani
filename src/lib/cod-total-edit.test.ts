@@ -4,38 +4,41 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { auditCodOrder } from "./cod-audit.ts";
 import { codTotalEditRefusal, planCodTotal, SET_COD_TOTAL_SQL } from "./cod-total-edit.ts";
-import { calculateCodCustomerTotal } from "./payment-fee-policy.ts";
+import { calculateCodCustomerTotal, calculateCodFeeBreakdown } from "./payment-fee-policy.ts";
 import { splitMigrationStatements } from "./schema-version.ts";
 
-test("Paduka's example: a 100.000 bill set to 87.000 records the 13.000 as discount on the bill", () => {
-  // Seller-borne fee: the bill is goods - discount + shipping, so the
-  // difference is the discount exactly.
-  const seller = planCodTotal({ goods: 85_000, shipping: 15_000, bearer: "seller", target: 87_000 });
-  assert.ok(seller.ok);
-  assert.equal(seller.total, 87_000);
-  assert.equal(seller.discount, 13_000);
-  assert.equal(seller.exact, true);
+test("Paduka's example: 100.000 set to 87.000 records a 13.000 discount, exactly", () => {
+  // goods 80.000 + shipping 16.774 + fee 3.224 = 99.998 to the buyer.
+  const before = 80_000 + 16_774 + calculateCodFeeBreakdown(96_774).totalFee;
+  assert.equal(before, 99_998);
+  for (const bearer of ["buyer", "seller"] as const) {
+    const undiscounted = 80_000 + 16_774 + (bearer === "buyer" ? calculateCodFeeBreakdown(96_774).totalFee : 0);
+    const plan = planCodTotal({ goods: 80_000, shipping: 16_774, bearer, target: undiscounted - 13_000 });
+    assert.ok(plan.ok);
+    assert.equal(plan.discount, 13_000, bearer);
+    assert.equal(plan.total, undiscounted - 13_000);
+  }
 });
 
-test("a buyer-borne fee is recomputed on the discounted base and the total lands on the target", () => {
+test("the fee stays on the undiscounted order, so the discount is the whole difference", () => {
+  const fee = calculateCodFeeBreakdown(275_000);
   const plan = planCodTotal({ goods: 275_000, shipping: 0, bearer: "buyer", target: 250_000 });
   assert.ok(plan.ok);
-  assert.equal(plan.total, 250_000);
-  assert.equal(plan.exact, true);
-  assert.equal(plan.base + plan.serviceFee + plan.vat, plan.total);
-  assert.equal(calculateCodCustomerTotal(plan.base, "buyer"), plan.total);
-  // The discount is off the goods; shipping stays billed.
-  assert.equal(plan.discount, 275_000 - plan.base);
+  assert.equal(plan.serviceFee, fee.serviceFee);
+  assert.equal(plan.vat, fee.vat);
+  assert.equal(plan.discount, 275_000 + fee.totalFee - 250_000);
+  assert.equal(275_000 - plan.discount + plan.serviceFee + plan.vat, 250_000);
 });
 
-test("the plan always satisfies the COD audit, so an edited bill reads 'match'", () => {
+test("every edited bill reads 'match' in the COD audit", () => {
   for (const [goods, shipping, target, bearer] of [
     [275_000, 0, 250_000, "buyer"],
-    [190_000, 22_000, 199_999, "buyer"],
+    [190_000, 22_000, 152_000, "buyer"],
     [150_000, 10_000, 100_000, "seller"],
   ] as const) {
     const plan = planCodTotal({ goods, shipping, bearer, target });
     assert.ok(plan.ok);
+    assert.equal(plan.total, target, "any whole-rupiah target in range is reached exactly");
     const line = auditCodOrder({
       id: 1, order_number: "INV-1", created_at: "", customer_name: "", shipping_status: "pending",
       payment_status: "unpaid", total_amount: plan.total, shipping_cost: shipping,
@@ -46,26 +49,17 @@ test("the plan always satisfies the COD audit, so an edited bill reads 'match'",
   }
 });
 
-test("an unreachable total takes the nearest one below, never above, and says so", () => {
-  // No base bills exactly 152.000 with a buyer-borne fee (two round-ups):
-  // 147.100 bills 151.999 and 147.101 bills 152.001.
-  const plan = planCodTotal({ goods: 200_000, shipping: 0, bearer: "buyer", target: 152_000 });
-  assert.ok(plan.ok);
-  assert.equal(plan.exact, false);
-  assert.equal(plan.total, 151_999);
-});
-
-test("the target is solved, not stacked: entering the undiscounted total clears the discount", () => {
+test("solved, not stacked: entering the undiscounted total clears the discount", () => {
   const full = calculateCodCustomerTotal(275_000, "buyer");
   const plan = planCodTotal({ goods: 275_000, shipping: 0, bearer: "buyer", target: full });
   assert.ok(plan.ok);
   assert.equal(plan.discount, 0);
-  assert.equal(plan.total, full);
 });
 
-test("above the undiscounted total, below shipping-only, and non-integer targets are refused", () => {
+test("above the undiscounted total, a discount beyond the goods, and non-integer targets are refused", () => {
   assert.equal(planCodTotal({ goods: 100_000, shipping: 0, bearer: "seller", target: 100_001 }).ok, false);
   assert.equal(planCodTotal({ goods: 100_000, shipping: 20_000, bearer: "seller", target: 19_999 }).ok, false);
+  assert.equal(planCodTotal({ goods: 100_000, shipping: 20_000, bearer: "seller", target: 20_000 }).ok, true);
   assert.equal(planCodTotal({ goods: 100_000, shipping: 0, bearer: "seller", target: 1.5 }).ok, false);
   assert.equal(planCodTotal({ goods: 100_000, shipping: 0, bearer: "seller", target: 0 }).ok, false);
 });
