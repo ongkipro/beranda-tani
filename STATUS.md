@@ -6,6 +6,29 @@
 
 
 
+
+## 2026-12-03 — beranda-tani: CS "Sudah diproses" mark and "Ubah nilai COD" (install-only)
+
+- **Sudah diproses CS** (OrderOnline Mark As, the owner's intent: CS marks what it has handled, with no Mengantar
+  dependency). One action on the order page, the row menu and a bulk bar; a "Diproses CS" list filter. Stored in
+  `orders.confirmed_at`, which already meant confirmed: Mengantar dispatch and a CS lead conversion set it, the Ops API
+  publishes it, so no migration. It changes no shipping or payment status and calls no provider. Void, cancelled and
+  returned orders are never marked; a mark is never cleared once a courier has the parcel. `cs-processed.ts`.
+  lazy: no "marked by" column; add one in a product migration if the owner needs it.
+  Production on 2026-12-03: 0 of 1505 orders have `confirmed_at` (nothing was ever dispatched or converted here).
+- **Ubah nilai COD** on the order page: the operator types what the courier collects, the difference is stored as
+  `discount_amount`, and the COD fee is recomputed on the discounted base, so the bill keeps its one formula and the
+  COD audit reads it as a match. The discount is solved from the target, not stacked. About 3% of buyer-fee totals
+  cannot be produced (two round-ups); the plan takes the nearest total below and says so. COD, waiting, never with a
+  courier or a pending Mengantar claim; the guarded UPDATE re-checks every rule plus the total and shipping it read.
+  The Mengantar COD amount is `total_amount`, so a push after the edit collects the new value. `cod-total-edit.ts`.
+  Production on 2026-12-03: no order carried a discount before this.
+
+Verified: 1257 tests (1 skipped by design; mutations dropping the cancelled-order guard and the stale-total guard
+each fail a test), check 0/0/0, tsc, docs:check; dev:local browser at 1366 and 390 px: INV-10008 marked processed
+with shipping still "Menunggu konfirmasi"; nilai COD 89.898 → 85.000 (discount 4.740, fee 2.468 + 272, audit 5/5
+match); list filter "Belum diproses" then bulk mark of 2 orders removed them from the filtered list.
+
 ## 2026-12-03 — beranda-tani: order and product workflows from the OrderOnline study (install-only)
 
 Built after reading `~/Documents/work/research/orderonline-admin/` (Product List, Order List, Mark As, import/export).

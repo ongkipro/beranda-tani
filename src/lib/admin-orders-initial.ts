@@ -18,6 +18,8 @@ export type OrderListFilters = {
   sourceSlugFilter: string;
   /** `products.id` as a string, or "all" (OrderOnline "Filter Products"). */
   productFilter: string;
+  /** The CS "Sudah diproses" mark: "all", "yes" or "no" (cs-processed.ts). */
+  csFilter: string;
 };
 
 /** The filters a deep link opens the list under. */
@@ -30,6 +32,7 @@ export function initialOrderListFilters(pageQuery: URLSearchParams): OrderListFi
     sourceFilter: "all",
     sourceSlugFilter: pageQuery.get("source_slug") || "all",
     productFilter: /^\d{1,12}$/.test(pageQuery.get("product_id") || "") ? String(pageQuery.get("product_id")) : "all",
+    csFilter: ["yes", "no"].includes(pageQuery.get("cs_processed") || "") ? String(pageQuery.get("cs_processed")) : "all",
   };
 }
 
@@ -50,6 +53,7 @@ export function orderListQuery(filters: OrderListFilters, page: number, withSour
   if (filters.sourceFilter !== "all") query.set("source", filters.sourceFilter);
   if (filters.sourceSlugFilter !== "all") query.set("source_slug", filters.sourceSlugFilter);
   if (filters.productFilter !== "all") query.set("product_id", filters.productFilter);
+  if (filters.csFilter !== "all") query.set("cs_processed", filters.csFilter);
   if (withSourceOptions) query.set("source_options", "1");
   return query;
 }

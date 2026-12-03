@@ -5,6 +5,7 @@ import { useConfirm } from "./useConfirm";
 import { explainShippingStatusChange } from "../../lib/order-status-change";
 import { isExternalShipment } from "../../lib/external-shipment";
 import { ExternalShipmentDialog } from "./ExternalShipmentDialog";
+import { CodTotalDialog } from "./CodTotalDialog";
 import { calculateCodCustomerTotal, calculateCodFeeBreakdown, paymentFeeIsSellers } from "@/lib/payment-fee-policy";
 import { TrafficSourceBadge } from "./TrafficSourceBadge";
 import { type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -54,6 +55,8 @@ import {
   Loader2,
   Lock as LockIcon,
   Send,
+  CheckCircle2,
+  RotateCcw,
 } from "lucide-react";
 
 type OrderItem = {
@@ -991,6 +994,31 @@ export function OrderDetail({
     }
   };
 
+  // CS "Sudah diproses" mark (cs-processed.ts): independent of Mengantar, so
+  // it changes no shipping or payment status and needs no confirmation.
+  const markCsProcessed = async (processed: boolean) => {
+    if (!order) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/admin/orders/${encodeURIComponent(String(order.id))}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "mark-cs-processed", processed }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.success) throw new Error(payload.error || "Tanda diproses gagal disimpan.");
+      setOrder((current) => (current ? { ...current, confirmed_at: payload.data?.confirmed_at ?? null } : current));
+      setNotice(payload.message);
+      toast.success(payload.message);
+    } catch (reason) {
+      const msg = reason instanceof Error ? reason.message : "Tanda diproses gagal disimpan.";
+      setNotice(msg);
+      toast.error(msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const recordExternalShipment = async (courier: string, resi: string): Promise<boolean> => {
     if (!order) return false;
     setSaving(true);
@@ -1325,6 +1353,15 @@ export function OrderDetail({
     (!order.provider_order_id || externalShipment) &&
     !(order.provider_dispatch_claimed_at && !order.provider_order_id) &&
     (order.payment_method === "cod" || ["paid", "settled", "success"].includes(String(order.payment_status)));
+  // Mirrors codTotalEditRefusal on the server, which has the last word.
+  const codTotalEditable =
+    order.payment_method === "cod" &&
+    order.shipping_status === "pending" &&
+    !order.provider_order_id &&
+    !order.provider_dispatch_claimed_at &&
+    !String(order.provider_dispatch_error || "").startsWith("DISPATCH") &&
+    !isVoidOrder(order);
+  const csProcessed = Boolean(order.confirmed_at);
   const statusOptions =
     order.shipping_status === "pending"
       ? ["pending", "cancelled"]
@@ -1391,6 +1428,14 @@ export function OrderDetail({
                 <span className={`size-1.5 shrink-0 rounded-full ${shippingStatusDots[order.shipping_status] || "bg-slate-400"}`} aria-hidden="true" />
                 {orderShippingStatusLabel(order.shipping_status, order.provider_order_id)}
               </Badge>
+              <Badge
+                variant="outline"
+                className={`gap-1.5 text-xs font-medium ${csProcessed ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white text-slate-600"}`}
+                title={csProcessed ? `Ditandai diproses ${formatDate(order.confirmed_at || "")}` : "Belum ditandai diproses oleh CS"}
+              >
+                {csProcessed ? <CheckCircle2 className="size-3" aria-hidden="true" /> : <span className="size-1.5 shrink-0 rounded-full bg-slate-300" aria-hidden="true" />}
+                {csProcessed ? "Sudah diproses CS" : "Belum diproses CS"}
+              </Badge>
               <Badge variant="outline" className={`gap-1.5 text-xs font-medium ${risk.style}`}>
                 <span className={`size-1.5 shrink-0 rounded-full ${risk.dot}`} aria-hidden="true" />
                 {risk.label}
@@ -1449,6 +1494,18 @@ export function OrderDetail({
                 />
               </div>
             </div>
+
+            {!isVoidOrder(order) && (csProcessed ? !order.provider_order_id && order.shipping_status === "pending" : true) && (
+              <Button
+                type="button"
+                variant={csProcessed ? "outline" : "default"}
+                disabled={saving}
+                onClick={() => void markCsProcessed(!csProcessed)}
+              >
+                {csProcessed ? <RotateCcw aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
+                {csProcessed ? "Tandai belum diproses" : "Tandai sudah diproses"}
+              </Button>
+            )}
 
             {safePhone && (
               <a
@@ -1821,6 +1878,12 @@ export function OrderDetail({
                     {currency(items.reduce((sum, item) => sum + (item.unit_price * item.quantity), 0))}
                   </span>
                 </div>
+                {Number(order.discount_amount || 0) > 0 && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-500 font-medium">Diskon</span>
+                    <span className="font-semibold text-rose-700">−{currency(Number(order.discount_amount))}</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center">
                   <span className="text-slate-500 font-medium">Biaya Ongkir</span>
                   <span className="font-semibold text-slate-900">{currency(order.shipping_cost || 0)}</span>
@@ -1852,6 +1915,21 @@ export function OrderDetail({
                   {currency(order.total_amount || 0)}
                 </span>
               </div>
+
+              {codTotalEditable && (
+                <CodTotalDialog
+                  orderId={order.id}
+                  orderNumber={order.order_number}
+                  currentTotal={Number(order.total_amount || 0)}
+                  currentDiscount={Number(order.discount_amount || 0)}
+                  disabled={saving}
+                  onSaved={(data, message) => {
+                    setOrder((current) => (current ? { ...current, ...data } : current));
+                    setNotice(message);
+                    toast.success(message);
+                  }}
+                />
+              )}
 
               {/* The QRIS/VA admin fee (Paduka, 2026-11-02). Seller-borne: not
                   shown as a fee, it only lowers what the store receives.

@@ -1,4 +1,6 @@
 import type { APIRoute } from 'astro';
+import { codTotalEditRefusal, planCodTotal, SET_COD_TOTAL_SQL } from '../../../../lib/cod-total-edit.ts';
+import { markCsProcessedStatement } from '../../../../lib/cs-processed.ts';
 import { externalShipmentRefusal, parseExternalShipment, RECORD_EXTERNAL_SHIPMENT_SQL } from '../../../../lib/external-shipment.ts';
 import { effectivePaymentStatus } from '../../../../lib/autolaris-payment.ts';
 import { jsonError, jsonOk } from '../../../../lib/api';
@@ -55,7 +57,13 @@ const SHIPPING_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'ret
 const PAID_STATUSES = new Set(['paid', 'settled', 'success']);
 
 type OrderUpdatePayload = {
-  action?: 'dispatch-order' | 'refresh-scoring' | 'push-kelola' | 'switch-payment' | 'release-dispatch-unknown' | 'link-accepted-dispatch' | 'record-external-shipment';
+  action?: 'dispatch-order' | 'refresh-scoring' | 'push-kelola' | 'switch-payment' | 'release-dispatch-unknown' | 'link-accepted-dispatch' | 'record-external-shipment' | 'set-cod-total' | 'mark-cs-processed';
+  /** `set-cod-total`: what the courier should collect, in rupiah. */
+  cod_total?: unknown;
+  /** `set-cod-total`: compute only, write nothing. */
+  preview?: unknown;
+  /** `mark-cs-processed`: mark or clear. */
+  processed?: unknown;
   /** `switch-payment`: the prepaid method (src/lib/payment-switch.ts). */
   switch_payment?: unknown;
   /** `dispatch-order`: drop-off or a scheduled pickup (PRD A46); absent means drop-off. */
@@ -465,6 +473,61 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       return jsonOk({
         message: `Resi ${parsed.resi} (${parsed.courier}) dicatat untuk ${current.order_number}.`,
         data: { courier_code: parsed.courier, cnote_no: parsed.resi, shipping_status: 'processing', provider_order_id: parsed.providerOrderId },
+      });
+    }
+    // Nilai COD: what the courier collects, set by the operator; the
+    // difference is a discount (cod-total-edit.ts owns the arithmetic and
+    // the guarded write). Never after the parcel is with a courier.
+    if (action === 'set-cod-total') {
+      const refusal = codTotalEditRefusal(current);
+      if (refusal) return jsonError(refusal, 409);
+      const goods = await db
+        .prepare('SELECT COALESCE(SUM(quantity * unit_price), 0) AS goods, COUNT(*) AS lines FROM order_items WHERE order_id = ?')
+        .bind(current.id)
+        .first<{ goods: number; lines: number }>();
+      if (!goods || Number(goods.lines) === 0) return jsonError('Order tanpa item tidak dapat diubah nilai COD-nya.', 409);
+      const plan = planCodTotal({
+        goods: Number(goods.goods),
+        shipping: Number(current.shipping_cost || 0),
+        bearer: current.cod_fee_bearer === 'seller' ? 'seller' : 'buyer',
+        target: Number(body.cod_total),
+      });
+      if (!plan.ok) return jsonError(plan.error, 422);
+      if (body.preview === true) return jsonOk({ data: plan });
+      const written = await db
+        .prepare(SET_COD_TOTAL_SQL)
+        .bind(plan.discount, plan.serviceFee, plan.vat, plan.total, current.id, current.total_amount, current.shipping_cost)
+        .run();
+      if (!Number(written.meta?.changes)) {
+        return jsonError('Order berubah saat menyimpan nilai COD (ongkir, pembayaran, atau push). Muat ulang lalu coba lagi.', 409);
+      }
+      return jsonOk({
+        message: plan.discount > 0
+          ? `Nilai COD ${current.order_number} jadi Rp${plan.total.toLocaleString('id-ID')} (diskon Rp${plan.discount.toLocaleString('id-ID')}).`
+          : `Nilai COD ${current.order_number} kembali ke Rp${plan.total.toLocaleString('id-ID')} tanpa diskon.`,
+        data: {
+          total_amount: plan.total,
+          discount_amount: plan.discount,
+          cod_service_fee: plan.serviceFee,
+          cod_service_fee_vat: plan.vat,
+        },
+      });
+    }
+    // CS "Sudah diproses" mark for this one order (cs-processed.ts).
+    if (action === 'mark-cs-processed') {
+      if (typeof body.processed !== 'boolean') return jsonError('Pilih sudah atau belum diproses.', 400);
+      const { sql, params } = markCsProcessedStatement([current.id], body.processed);
+      const changed = await db.prepare(sql).bind(...params).all<{ id: number; confirmed_at: string | null }>();
+      const row = changed.results?.[0];
+      if (!row) {
+        return jsonError(
+          body.processed ? 'Order batal tidak dapat ditandai diproses.' : 'Tanda diproses tidak bisa dihapus setelah paket di kurir.',
+          409,
+        );
+      }
+      return jsonOk({
+        message: body.processed ? `${current.order_number} ditandai sudah diproses.` : `${current.order_number} ditandai belum diproses.`,
+        data: { confirmed_at: row.confirmed_at },
       });
     }
     if (action === 'switch-payment') {

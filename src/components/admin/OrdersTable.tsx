@@ -121,6 +121,8 @@ export type OrderItem = {
   dispatchReason: string;
   providerDispatchError: string | null;
   providerOrderId: string | null;
+  /** The CS "Sudah diproses" mark (orders.confirmed_at). */
+  csProcessedAt: string | null;
   adClickIds?: string | null;
   sourcePath?: string | null;
   sourceLabel?: string | null;
@@ -161,6 +163,7 @@ type OrderRow = {
   dispatch_reason?: string;
   provider_dispatch_error?: string | null;
   provider_order_id?: string | null;
+  confirmed_at?: string | null;
   ad_click_ids?: string | null;
   source_page_path?: string | null;
   source_label?: string | null;
@@ -230,6 +233,7 @@ export const mapOrder = (row: OrderRow): OrderItem => ({
   dispatchReason: row.dispatch_reason || "",
   providerDispatchError: row.provider_dispatch_error || null,
   providerOrderId: row.provider_order_id || null,
+  csProcessedAt: row.confirmed_at || null,
   adClickIds: row.ad_click_ids || null,
   sourcePath: row.source_page_path || null,
   sourceLabel: row.source_label || null,
@@ -290,6 +294,7 @@ function OrderActionMenu({
   onDelete,
   onShippingStatusChange,
   onRefreshScoring,
+  onMarkCsProcessed,
 }: {
   order: OrderItem;
   updatingOrderId: string | number | null;
@@ -298,6 +303,7 @@ function OrderActionMenu({
   onDelete: (orderId: string) => void;
   onShippingStatusChange: (orderId: string, status: string) => void;
   onRefreshScoring: (orderId: string) => void;
+  onMarkCsProcessed: (orderId: string, processed: boolean) => void;
 }) {
   const isUpdating = updatingOrderId === order.id;
 
@@ -335,6 +341,16 @@ function OrderActionMenu({
           </a>
         </DropdownMenuItem>
 
+        {(order.csProcessedAt ? order.shippingStatus === "pending" && !order.providerOrderId : order.shippingStatus !== "cancelled" && order.shippingStatus !== "returned") && (
+          <DropdownMenuItem
+            onClick={() => onMarkCsProcessed(order.id, !order.csProcessedAt)}
+            disabled={isUpdating}
+            className="flex items-center gap-2 px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 rounded-lg cursor-pointer"
+          >
+            {order.csProcessedAt ? <RotateCcw className="size-4 text-slate-500" /> : <CheckCircle2 className="size-4 text-emerald-600" />}
+            <span>{order.csProcessedAt ? "Tandai belum diproses" : "Tandai sudah diproses"}</span>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onClick={() => onRefreshScoring(order.id)}
           disabled={isUpdating}
@@ -416,6 +432,11 @@ const PAYMENT_FILTER_OPTIONS: FilterOption<string>[] = [
   { value: "paid", label: "Lunas" },
   { value: "expired", label: "Kedaluwarsa" },
   { value: "failed", label: "Gagal" },
+];
+const CS_FILTER_OPTIONS: FilterOption<string>[] = [
+  { value: "all", label: "Semua" },
+  { value: "no", label: "Belum diproses" },
+  { value: "yes", label: "Sudah diproses" },
 ];
 const SOURCE_FILTER_OPTIONS: FilterOption<string>[] = [
   { value: "all", label: "Semua traffic" },
@@ -578,6 +599,20 @@ function OrderPaymentLine({ order, className = "" }: { order: OrderItem; classNa
   );
 }
 
+/** The CS "Sudah diproses" mark, beside the delivery status. */
+function CsMark({ order, className = "" }: { order: OrderItem; className?: string }) {
+  // A cancelled or returned order cannot be marked, so it shows no mark.
+  if (order.shippingStatus === "cancelled" || order.shippingStatus === "returned") return null;
+  if (!order.csProcessedAt) {
+    return <span className={`inline-flex shrink-0 items-center gap-1 text-xs font-medium text-slate-500 ${className}`}>Belum diproses CS</span>;
+  }
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 ${className}`}>
+      <CheckCircle2 className="size-3.5" aria-hidden="true" /> Diproses CS
+    </span>
+  );
+}
+
 /**
  * The delivery column's status. A pending prepaid order not yet paid shows
  * its payment state (waiting, expired, failed) instead of the shipping
@@ -648,6 +683,7 @@ export function OrdersTable({
   // `?product_id=`, so it starts from the URL.
   const [productFilter, setProductFilter] = useState(initialFilters.productFilter);
   const [productOptions, setProductOptions] = useState<FilterOption<string>[] | null>(null);
+  const [csFilter, setCsFilter] = useState(initialFilters.csFilter);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState<OrdersPagination>({
     page: 1,
@@ -696,7 +732,7 @@ export function OrdersTable({
       setLoadError("");
       try {
         const query = orderListQuery(
-          { search: searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter, productFilter },
+          { search: searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter, productFilter, csFilter },
           page,
           !sourceSlugOptions,
         );
@@ -794,7 +830,7 @@ export function OrdersTable({
   // row, with the bulk buttons still live. Any scope change clears it here.
   useEffect(() => {
     setSelectedOrderIds([]);
-  }, [searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter, productFilter]);
+  }, [searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter, productFilter, csFilter]);
 
   const filteredOrders = orders;
   const firstVisibleOrder =
@@ -812,6 +848,7 @@ export function OrdersTable({
     sourceFilter !== "all",
     sourceSlugFilter !== "all",
     productFilter !== "all",
+    csFilter !== "all",
   ].filter(Boolean).length;
   const hasFilters =
     searchTerm.trim() !== "" ||
@@ -820,7 +857,8 @@ export function OrdersTable({
     paymentFilter !== "all" ||
     sourceFilter !== "all" ||
     sourceSlugFilter !== "all" ||
-    productFilter !== "all";
+    productFilter !== "all" ||
+    csFilter !== "all";
   const handleShippingStatusChange = async (
     orderId: string,
     shippingStatus: string,
@@ -905,6 +943,42 @@ export function OrdersTable({
       );
     } finally {
       setUpdatingOrderId("");
+    }
+  };
+
+  // CS "Sudah diproses" mark for one or many orders (cs-processed.ts). It
+  // changes no shipping or payment status and nothing reaches Mengantar, so
+  // there is nothing to confirm; the server skips void and couriered orders.
+  const markCsProcessed = async (orderIds: string[], processed: boolean) => {
+    if (orderIds.length === 0) return;
+    const single = orderIds.length === 1 ? orderIds[0] : "";
+    if (single) setUpdatingOrderId(single);
+    else setBulkUpdating(true);
+    try {
+      const response = await fetch("/api/admin/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "mark-cs-processed", order_ids: orderIds, processed }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        error?: string;
+        message?: string;
+        data?: { orders?: Array<{ id: string; confirmed_at: string | null }> };
+      };
+      if (!response.ok || payload.success === false) throw new Error(payload.error || "Tanda diproses gagal disimpan.");
+      const changed = new Map((payload.data?.orders ?? []).map((row) => [row.id, row.confirmed_at]));
+      setOrders((current) =>
+        current.map((order) => (changed.has(order.id) ? { ...order, csProcessedAt: changed.get(order.id) ?? null } : order)),
+      );
+      if (!single) setSelectedOrderIds([]);
+      setUpdateNotice(payload.message || "Tanda diproses disimpan.");
+      if (csFilter !== "all") setRequestVersion((current) => current + 1);
+    } catch (error) {
+      setUpdateNotice(error instanceof Error ? error.message : "Tanda diproses gagal disimpan.");
+    } finally {
+      if (single) setUpdatingOrderId("");
+      else setBulkUpdating(false);
     }
   };
 
@@ -1070,6 +1144,7 @@ export function OrdersTable({
     setSourceFilter("all");
     setSourceSlugFilter("all");
     setProductFilter("all");
+    setCsFilter("all");
     setPage(1);
   };
   const crmUrls = useMemo(
@@ -1291,6 +1366,23 @@ export function OrdersTable({
             </button>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Button
+              type="button"
+              onClick={() => void markCsProcessed(selectedOrderIds, true)}
+              disabled={bulkUpdating || dispatching}
+              className="w-full sm:w-auto"
+            >
+              <CheckCircle2 aria-hidden="true" /> Tandai sudah diproses
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void markCsProcessed(selectedOrderIds, false)}
+              disabled={bulkUpdating || dispatching}
+              className="w-full sm:w-auto"
+            >
+              Tandai belum diproses
+            </Button>
             <Select
               value={bulkStatusTarget}
               disabled={bulkUpdating || dispatching}
@@ -1430,6 +1522,18 @@ export function OrdersTable({
                 ]}
               />
             </FilterField>
+            <FilterField label="Diproses CS" htmlFor="filter-cs" size="sm">
+              <FilterSelect
+                id="filter-cs"
+                icon={CheckCircle2}
+                value={csFilter}
+                onValueChange={(value) => {
+                  setCsFilter(value);
+                  setPage(1);
+                }}
+                options={CS_FILTER_OPTIONS}
+              />
+            </FilterField>
             <FilterField label="Halaman sumber" htmlFor="filter-source-page" size="sm">
               <FilterSelect
                 id="filter-source-page"
@@ -1459,7 +1563,7 @@ export function OrdersTable({
             <ExportCsvButton
               kind="orders"
               query={new URLSearchParams(
-                orderListQuery({ search: searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter, productFilter }, 1, false),
+                orderListQuery({ search: searchTerm, shippingFilter, paymentFilter, dateSelection, sourceFilter, sourceSlugFilter, productFilter, csFilter }, 1, false),
               )}
               title="Semua order dengan filter ini, satu baris per produk"
             />
@@ -1540,6 +1644,7 @@ export function OrdersTable({
                     onDelete={(id) => void deleteOrders([id])}
                     onShippingStatusChange={(id, status) => void handleShippingStatusChange(id, status)}
                     onRefreshScoring={(id) => void handleRefreshScoring(id)}
+                    onMarkCsProcessed={(id, processed) => void markCsProcessed([id], processed)}
                   />
                 </div>
 
@@ -1558,7 +1663,10 @@ export function OrdersTable({
                     <span className="shrink-0 font-semibold tabular-nums text-slate-950">{formatCurrency(order.totalAmount)}</span>
                   </p>
                   <p className="mt-0.5 flex min-w-0 items-baseline justify-between gap-2 text-xs">
-                    <span className={`min-w-0 truncate font-semibold ${deliveryStatus(order).tone}`}>{deliveryStatus(order).label}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className={`min-w-0 truncate font-semibold ${deliveryStatus(order).tone}`}>{deliveryStatus(order).label}</span>
+                      <CsMark order={order} />
+                    </span>
                     <span className="shrink-0 font-mono text-slate-500">
                       {order.courierCode || "—"}{order.cnoteNo ? ` · ${order.cnoteNo}` : ""}
                     </span>
@@ -1686,6 +1794,7 @@ export function OrdersTable({
                       <p className={`font-semibold ${deliveryStatus(order).tone}`}>
                         {deliveryStatus(order).label}
                       </p>
+                      <CsMark order={order} className="mt-1" />
                       <p className="mt-1 font-mono text-xs text-slate-500">
                         {order.courierCode}
                         {order.cnoteNo
@@ -1726,6 +1835,7 @@ export function OrdersTable({
                         onDelete={(id) => void deleteOrders([id])}
                         onShippingStatusChange={(id, status) => void handleShippingStatusChange(id, status)}
                         onRefreshScoring={(id) => void handleRefreshScoring(id)}
+                        onMarkCsProcessed={(id, processed) => void markCsProcessed([id], processed)}
                       />
                     </TableCell>
                   </TableRow>

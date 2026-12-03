@@ -23,7 +23,7 @@ const extensionResolver = registerHooks({
     }
   },
 });
-const { GET: listRoute, ORDER_LIST_PREFETCH_HEADER } = await import("../pages/api/admin/orders/index.ts");
+const { GET: listRoute, POST: mutateRoute, ORDER_LIST_PREFETCH_HEADER } = await import("../pages/api/admin/orders/index.ts");
 extensionResolver.deregister();
 
 type Value = null | number | string;
@@ -212,4 +212,27 @@ test("each row carries its shipment id, so the row menu can offer a status chang
   const response = await listRoute({ url, request: new Request(url), locals: { runtimeEnv: { OMS_DB: d1 } } } as never);
   const payload = (await response.json()) as { data: Array<{ provider_order_id: string | null }> };
   assert.equal(payload.data[0].provider_order_id, "external:J&T");
+});
+
+test("CS marks orders processed in bulk without touching shipping or Mengantar, and the list filters by it", async () => {
+  const { sqlite, d1 } = await seed();
+  const idOf = (name: string) => String((sqlite.prepare("SELECT id FROM orders WHERE customer_name = ?").get(name) as { id: number }).id);
+  const budi = idOf("Budi Santoso");
+  const rina = idOf("Rina Wati");
+  const before = sqlite.prepare("SELECT customer_name, shipping_status, payment_status, provider_order_id FROM orders ORDER BY id").all();
+  const url = new URL("https://admin.preview.test/api/admin/orders");
+  const response = await mutateRoute({
+    url,
+    request: new Request(url, { method: "POST", body: JSON.stringify({ action: "mark-cs-processed", order_ids: [budi, rina], processed: true }) }),
+    locals: { runtimeEnv: { OMS_DB: d1 } },
+  } as never);
+  const payload = (await response.json()) as { success: boolean; message: string; data: { orders: Array<{ id: string }> } };
+  assert.equal(payload.success, true);
+  // Rina's order is cancelled (void): skipped, and the message says so.
+  assert.deepEqual(payload.data.orders.map((row) => row.id), [budi]);
+  assert.match(payload.message, /1 order ditandai sudah diproses\. 1 dilewati/);
+  assert.deepEqual(sqlite.prepare("SELECT customer_name, shipping_status, payment_status, provider_order_id FROM orders ORDER BY id").all(), before);
+
+  assert.deepEqual((await firstRows(d1, "?cs_processed=yes")).map((row) => row.customer_name), ["Budi Santoso"]);
+  assert.deepEqual((await firstRows(d1, "?cs_processed=no")).map((row) => row.customer_name), ["Rina Wati", "Budi Hartono", "Siti Rahayu"]);
 });
